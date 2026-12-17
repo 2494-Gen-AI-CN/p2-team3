@@ -1,0 +1,11 @@
+# Virtual environment, vector store, runtime logs and secrets stay out of Git.
+.venv/
+venv/
+chroma_db/
+logs/
+.env
+*.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.streamlit/secrets.toml
