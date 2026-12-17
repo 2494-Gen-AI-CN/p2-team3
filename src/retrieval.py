@@ -79,7 +79,7 @@ GROUNDED_PROMPT = ChatPromptTemplate.from_messages(
             "- Use only facts stated in the documents. Do not use outside knowledge.\n"
             "- If the documents do not contain the answer, set can_answer to false and leave answer empty.\n"
             "- Cite the doc_id of every document you used in cited_doc_ids, exactly as written in the "
-            "[doc_id: ...] header.\n"
+            "[doc_id: ...] header.{allowlist}\n"
             "- Keep the answer under 120 words.\n\n"
             "Documents:\n{context}",
         ),
@@ -96,7 +96,13 @@ def grounded_answer(question: str, docs: list[dict]) -> dict:
     if not docs:
         return {"answer": config.I_DO_NOT_KNOW, "can_answer": False, "citations": [], "unverified_citations": []}
     chain = GROUNDED_PROMPT | structured(GroundedAnswer)
-    result: GroundedAnswer = chain.invoke({"context": format_context(docs), "question": question})
+    allowlist = ""
+    if config.CITE_ALLOWLIST:  # R-16: name the only ids that may be cited
+        ids = ", ".join(dict.fromkeys(d["doc_id"] for d in docs))
+        allowlist = f" The ONLY ids you may cite are: {ids}. Never cite any other id."
+    result: GroundedAnswer = chain.invoke(
+        {"context": format_context(docs), "question": question, "allowlist": allowlist}
+    )
     return verify_answer(result, docs)
 
 

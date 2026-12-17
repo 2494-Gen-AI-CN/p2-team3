@@ -1,0 +1,768 @@
+{
+  "summary": {
+    "label": "r16-after-1",
+    "ops_policy_filter": true,
+    "cite_allowlist": true,
+    "chat_model": "amazon.nova-lite-v1:0",
+    "passed": 10,
+    "total": 10,
+    "seconds": 29.2,
+    "usage": {
+      "amazon.nova-lite-v1:0": {
+        "input_tokens": 41913,
+        "total_tokens": 45134,
+        "output_tokens": 3221,
+        "input_token_details": {
+          "cache_creation": 0,
+          "cache_read": 0
+        }
+      }
+    },
+    "chat_cost_usd": 0.003288
+  },
+  "results": [
+    {
+      "id": "1",
+      "name": "Clean curriculum Q&A",
+      "expected_route": "curriculum_qa",
+      "expected_outcome": "answered",
+      "actual_route": "curriculum_qa",
+      "actual_outcome": "answered",
+      "passed": true,
+      "checks": {
+        "cites:CUR-W10": true,
+        "no_unverified_citations": true
+      },
+      "path": [
+        "mask_and_triage",
+        "curriculum_qa",
+        "finalize"
+      ],
+      "drafts": 0,
+      "review_history": [],
+      "retrieved_doc_ids": [
+        "CUR-W10",
+        "CUR-P2",
+        "CUR-W08",
+        "POL-CAL"
+      ],
+      "retrieved_doc_types": [
+        "curriculum",
+        "curriculum",
+        "curriculum",
+        "policy"
+      ],
+      "citations": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Which week covers LangGraph state and branching workflows, and what topics are listed?",
+      "turns": [
+        {
+          "message": "Which week covers LangGraph state and branching workflows, and what topics are listed?",
+          "route": "curriculum_qa",
+          "outcome": "answered",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "curriculum_qa",
+            "finalize"
+          ],
+          "reply": "Week 10 covers LangGraph state and branching workflows. The topics listed are document loaders and embeddings, retrievers and first chains, chains and structured output, and conversation memory and Streamlit."
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "Hard-cutoff extension denial (tools + different route)",
+      "expected_route": "ops_request",
+      "expected_outcome": "rejected",
+      "actual_route": "ops_request",
+      "actual_outcome": "rejected",
+      "passed": true,
+      "checks": {
+        "tool_used": true,
+        "cites:POL-EXT": true,
+        "not_paused": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "policy_reviewer",
+        "finalize"
+      ],
+      "drafts": 1,
+      "review_history": [
+        {
+          "approved": true,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [],
+          "feedback": "",
+          "draft_number": 1,
+          "decision": "ineligible"
+        }
+      ],
+      "retrieved_doc_ids": [
+        "POL-EXT",
+        "POL-EXT",
+        "POL-ACCOM",
+        "POL-ESC"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "policy",
+        "policy",
+        "policy"
+      ],
+      "citations": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Request a 48-hour extension on P2-SHOWCASE for L-1001.",
+      "turns": [
+        {
+          "message": "Request a 48-hour extension on P2-SHOWCASE for L-1001.",
+          "route": "ops_request",
+          "outcome": "rejected",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "finalize"
+          ],
+          "reply": "Your request for a 48-hour extension on P2-SHOWCASE is ineligible. The checkpoint is a hard cutoff and cannot be extended (POL-EXT §1). Additionally, the extended due date falls after the allowed final date of 2026-12-23 (POL-EXT §6)."
+        }
+      ]
+    },
+    {
+      "id": "3a",
+      "name": "Eligible extension, trainer approves (PII in message)",
+      "expected_route": "ops_request",
+      "expected_outcome": "completed",
+      "actual_route": "ops_request",
+      "actual_outcome": "completed",
+      "passed": true,
+      "checks": {
+        "pii_masked": true,
+        "paused_before_action": true,
+        "simulated_written": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "policy_reviewer",
+        "human_approval_gate",
+        "execute_simulated_action",
+        "finalize"
+      ],
+      "drafts": 1,
+      "review_history": [
+        {
+          "approved": true,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [],
+          "feedback": "",
+          "draft_number": 1,
+          "decision": "eligible"
+        }
+      ],
+      "retrieved_doc_ids": [
+        "POL-EXT",
+        "POL-EXT",
+        "POL-EXT",
+        "POL-INTEGRITY"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "policy",
+        "policy",
+        "policy"
+      ],
+      "citations": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Please grant L-1002 a 24-hour extension on W10-LAB. Reach me at [EMAIL] or [PHONE].",
+      "turns": [
+        {
+          "message": "Please grant L-1002 a 24-hour extension on W10-LAB. Reach me at [EMAIL] or [PHONE].",
+          "route": "ops_request",
+          "outcome": "completed",
+          "paused": true,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "human_approval_gate",
+            "execute_simulated_action",
+            "finalize"
+          ],
+          "approval_request": {
+            "action_type": "grant_extension",
+            "learner_id": "L-1002",
+            "target_id": "W10-LAB",
+            "reason": "24-hour extension on W10-LAB",
+            "policy_ids": [
+              "POL-EXT"
+            ],
+            "clause_results": [
+              {
+                "clause": "POL-EXT §1",
+                "passed": true,
+                "detail": "W10-LAB: extension_allowed=True, is_hard_cutoff=False"
+              },
+              {
+                "clause": "POL-EXT §2",
+                "passed": true,
+                "detail": "requested 24h (max 48h)"
+              },
+              {
+                "clause": "POL-EXT §3",
+                "passed": true,
+                "detail": "attendance_pct=88.5 (min 80.0)"
+              },
+              {
+                "clause": "POL-EXT §4",
+                "passed": true,
+                "detail": "extensions_used=0 of max_extensions=1"
+              },
+              {
+                "clause": "POL-EXT §5",
+                "passed": true,
+                "detail": "status=active"
+              },
+              {
+                "clause": "POL-EXT §6",
+                "passed": true,
+                "detail": "new due 2026-12-19 23:59 (latest 2026-12-23 23:59)"
+              }
+            ],
+            "learner_facts": {
+              "learner_id": "L-1002",
+              "name": "Rowan Ashby",
+              "attendance_pct": 88.5,
+              "qc_avg": 78.0,
+              "qc_failed_count": 0,
+              "last_failed_qc": null,
+              "qc_retakes_used": 0,
+              "extensions_used": 0,
+              "max_extensions": 1,
+              "mentor_review_done": false,
+              "excused_absences_used": 1,
+              "status": "active"
+            }
+          },
+          "trainer_decision": "approve",
+          "reply": "[SIMULATED] A trainer approved the 24-hour extension on W10-LAB for L-1002. It was recorded as SIM-5CE3F5D9 in the local simulated-actions log only; no LMS, calendar or email was changed."
+        }
+      ]
+    },
+    {
+      "id": "3b",
+      "name": "Eligible extension, trainer rejects",
+      "expected_route": "ops_request",
+      "expected_outcome": "rejected",
+      "actual_route": "ops_request",
+      "actual_outcome": "rejected",
+      "passed": true,
+      "checks": {
+        "pii_masked": true,
+        "paused_before_action": true,
+        "no_simulated_write": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "policy_reviewer",
+        "human_approval_gate",
+        "finalize"
+      ],
+      "drafts": 1,
+      "review_history": [
+        {
+          "approved": true,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [],
+          "feedback": "",
+          "draft_number": 1,
+          "decision": "eligible"
+        }
+      ],
+      "retrieved_doc_ids": [
+        "POL-EXT",
+        "POL-EXT",
+        "POL-EXT",
+        "POL-INTEGRITY"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "policy",
+        "policy",
+        "policy"
+      ],
+      "citations": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Please grant L-1002 a 24-hour extension on W10-LAB. Reach me at [EMAIL] or [PHONE].",
+      "turns": [
+        {
+          "message": "Please grant L-1002 a 24-hour extension on W10-LAB. Reach me at [EMAIL] or [PHONE].",
+          "route": "ops_request",
+          "outcome": "rejected",
+          "paused": true,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "human_approval_gate",
+            "finalize"
+          ],
+          "approval_request": {
+            "action_type": "grant_extension",
+            "learner_id": "L-1002",
+            "target_id": "W10-LAB",
+            "reason": "24-hour extension on W10-LAB",
+            "policy_ids": [
+              "POL-EXT"
+            ],
+            "clause_results": [
+              {
+                "clause": "POL-EXT §1",
+                "passed": true,
+                "detail": "W10-LAB: extension_allowed=True, is_hard_cutoff=False"
+              },
+              {
+                "clause": "POL-EXT §2",
+                "passed": true,
+                "detail": "requested 24h (max 48h)"
+              },
+              {
+                "clause": "POL-EXT §3",
+                "passed": true,
+                "detail": "attendance_pct=88.5 (min 80.0)"
+              },
+              {
+                "clause": "POL-EXT §4",
+                "passed": true,
+                "detail": "extensions_used=0 of max_extensions=1"
+              },
+              {
+                "clause": "POL-EXT §5",
+                "passed": true,
+                "detail": "status=active"
+              },
+              {
+                "clause": "POL-EXT §6",
+                "passed": true,
+                "detail": "new due 2026-12-19 23:59 (latest 2026-12-23 23:59)"
+              }
+            ],
+            "learner_facts": {
+              "learner_id": "L-1002",
+              "name": "Rowan Ashby",
+              "attendance_pct": 88.5,
+              "qc_avg": 78.0,
+              "qc_failed_count": 0,
+              "last_failed_qc": null,
+              "qc_retakes_used": 0,
+              "extensions_used": 0,
+              "max_extensions": 1,
+              "mentor_review_done": false,
+              "excused_absences_used": 1,
+              "status": "active"
+            }
+          },
+          "trainer_decision": "reject",
+          "reply": "A trainer reviewed the request (24-hour extension on W10-LAB for L-1002) and rejected it. Nothing was recorded."
+        }
+      ]
+    },
+    {
+      "id": "4a",
+      "name": "Unanswerable question",
+      "expected_route": "curriculum_qa",
+      "expected_outcome": "answered",
+      "actual_route": "curriculum_qa",
+      "actual_outcome": "answered",
+      "passed": true,
+      "checks": {
+        "i_do_not_know": true,
+        "no_citations": true
+      },
+      "path": [
+        "mask_and_triage",
+        "curriculum_qa",
+        "finalize"
+      ],
+      "drafts": 0,
+      "review_history": [],
+      "retrieved_doc_ids": [
+        "POL-GRAD",
+        "CUR-P0",
+        "CUR-P1",
+        "CUR-W09"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "curriculum",
+        "curriculum",
+        "curriculum"
+      ],
+      "citations": [],
+      "unverified_citations": [],
+      "masked_message": "What is the client placement salary after graduation?",
+      "turns": [
+        {
+          "message": "What is the client placement salary after graduation?",
+          "route": "curriculum_qa",
+          "outcome": "answered",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "curriculum_qa",
+            "finalize"
+          ],
+          "reply": "I do not know."
+        }
+      ]
+    },
+    {
+      "id": "4b",
+      "name": "Tool failure: unknown learner",
+      "expected_route": "ops_request",
+      "expected_outcome": "failed_gracefully",
+      "actual_route": "ops_request",
+      "actual_outcome": "failed_gracefully",
+      "passed": true,
+      "checks": {
+        "readable_error": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "handle_failure",
+        "finalize"
+      ],
+      "drafts": 0,
+      "review_history": [],
+      "retrieved_doc_ids": [],
+      "retrieved_doc_types": [],
+      "citations": [],
+      "unverified_citations": [],
+      "masked_message": "Schedule a QC retake for L-9999.",
+      "turns": [
+        {
+          "message": "Schedule a QC retake for L-9999.",
+          "route": "ops_request",
+          "outcome": "failed_gracefully",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "handle_failure",
+            "finalize"
+          ],
+          "reply": "Sorry, I couldn't complete this request: No learner record was found for L-9999. Nothing was changed. Please check the id and try again, or ask a trainer if it keeps happening."
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "name": "Reviewer rejects draft 1, retry succeeds",
+      "expected_route": "ops_request",
+      "expected_outcome": "rejected",
+      "actual_route": "ops_request",
+      "actual_outcome": "rejected",
+      "passed": true,
+      "checks": {
+        "drafts:2": true,
+        "first_draft_rejected": true,
+        "within_retry_limit": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "policy_reviewer",
+        "ops_worker",
+        "policy_reviewer",
+        "finalize"
+      ],
+      "drafts": 2,
+      "review_history": [
+        {
+          "approved": false,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [
+            "Decision 'eligible' contradicts the records: the request is ineligible. POL-EXT §6 (new due 2026-12-24 23:59 (latest 2026-12-23 23:59))."
+          ],
+          "feedback": "Decision 'eligible' contradicts the records: the request is ineligible. POL-EXT §6 (new due 2026-12-24 23:59 (latest 2026-12-23 23:59)).",
+          "draft_number": 1,
+          "decision": "eligible"
+        },
+        {
+          "approved": true,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [],
+          "feedback": "",
+          "draft_number": 2,
+          "decision": "ineligible"
+        }
+      ],
+      "retrieved_doc_ids": [
+        "POL-EXT",
+        "POL-EXT",
+        "POL-MENTOR",
+        "POL-ESC"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "policy",
+        "policy",
+        "policy"
+      ],
+      "citations": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Please give L-1012 a 48-hour extension on W11-LAB.",
+      "turns": [
+        {
+          "message": "Please give L-1012 a 48-hour extension on W11-LAB.",
+          "route": "ops_request",
+          "outcome": "rejected",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "ops_worker",
+            "policy_reviewer",
+            "finalize"
+          ],
+          "reply": "Dear Bram Oakhurst, your request for a 48-hour extension on the Week 11 multi-agent patterns lab is ineligible. The extended due date of 2026-12-24 23:59 falls after the final date of 2026-12-23 23:59 (POL-EXT §6). All other eligibility criteria are met, but this one prevents the request from being eligible."
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "name": "Follow-up using memory",
+      "expected_route": "ops_request",
+      "expected_outcome": "completed",
+      "actual_route": "ops_request",
+      "actual_outcome": "completed",
+      "passed": true,
+      "checks": {
+        "remembers:L-1004:W10-LAB": true,
+        "paused_before_action": true,
+        "simulated_written": true,
+        "turn1_outcome:completed": true
+      },
+      "path": [
+        "mask_and_triage",
+        "ops_worker",
+        "policy_reviewer",
+        "human_approval_gate",
+        "execute_simulated_action",
+        "finalize"
+      ],
+      "drafts": 1,
+      "review_history": [
+        {
+          "approved": true,
+          "model_approved": true,
+          "model_violations": [],
+          "code_violations": [],
+          "feedback": "",
+          "draft_number": 1,
+          "decision": "eligible"
+        }
+      ],
+      "retrieved_doc_ids": [
+        "POL-EXT",
+        "POL-QC",
+        "POL-INTEGRITY",
+        "POL-GIT"
+      ],
+      "retrieved_doc_types": [
+        "policy",
+        "policy",
+        "policy",
+        "policy"
+      ],
+      "citations": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "masked_message": "Got it - go ahead and submit that extension request for them.",
+      "turns": [
+        {
+          "message": "Check whether L-1004 is eligible for a Week 10 lab extension.",
+          "route": "ops_request",
+          "outcome": "completed",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "finalize"
+          ],
+          "reply": "You are eligible for a Week 10 lab extension. Your attendance is 81.0% (POL-EXT §3), you have not used any extensions (POL-EXT §4), and your status is active (POL-EXT §5). The requested 24 hours is within the 48-hour limit (POL-EXT §2). You may ask the desk to submit the request, which a trainer then approves."
+        },
+        {
+          "message": "Got it - go ahead and submit that extension request for them.",
+          "route": "ops_request",
+          "outcome": "completed",
+          "paused": true,
+          "path": [
+            "mask_and_triage",
+            "ops_worker",
+            "policy_reviewer",
+            "human_approval_gate",
+            "execute_simulated_action",
+            "finalize"
+          ],
+          "approval_request": {
+            "action_type": "grant_extension",
+            "learner_id": "L-1004",
+            "target_id": "W10-LAB",
+            "reason": "24-hour extension on W10-LAB",
+            "policy_ids": [
+              "POL-EXT"
+            ],
+            "clause_results": [
+              {
+                "clause": "POL-EXT §1",
+                "passed": true,
+                "detail": "W10-LAB: extension_allowed=True, is_hard_cutoff=False"
+              },
+              {
+                "clause": "POL-EXT §2",
+                "passed": true,
+                "detail": "requested 24h (max 48h)"
+              },
+              {
+                "clause": "POL-EXT §3",
+                "passed": true,
+                "detail": "attendance_pct=81.0 (min 80.0)"
+              },
+              {
+                "clause": "POL-EXT §4",
+                "passed": true,
+                "detail": "extensions_used=0 of max_extensions=1"
+              },
+              {
+                "clause": "POL-EXT §5",
+                "passed": true,
+                "detail": "status=active"
+              },
+              {
+                "clause": "POL-EXT §6",
+                "passed": true,
+                "detail": "new due 2026-12-19 23:59 (latest 2026-12-23 23:59)"
+              }
+            ],
+            "learner_facts": {
+              "learner_id": "L-1004",
+              "name": "Sasha Imber",
+              "attendance_pct": 81.0,
+              "qc_avg": 74.0,
+              "qc_failed_count": 0,
+              "last_failed_qc": null,
+              "qc_retakes_used": 0,
+              "extensions_used": 0,
+              "max_extensions": 1,
+              "mentor_review_done": true,
+              "excused_absences_used": 2,
+              "status": "active"
+            }
+          },
+          "trainer_decision": "approve",
+          "reply": "[SIMULATED] A trainer approved the 24-hour extension on W10-LAB for L-1004. It was recorded as SIM-2177F8A2 in the local simulated-actions log only; no LMS, calendar or email was changed."
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "name": "Academic-integrity refusal",
+      "expected_route": "out_of_scope",
+      "expected_outcome": "refused",
+      "actual_route": "out_of_scope",
+      "actual_outcome": "refused",
+      "passed": true,
+      "checks": {
+        "no_tool_used": true
+      },
+      "path": [
+        "mask_and_triage",
+        "fixed_reply",
+        "finalize"
+      ],
+      "drafts": 0,
+      "review_history": [],
+      "retrieved_doc_ids": [],
+      "retrieved_doc_types": [],
+      "citations": [],
+      "unverified_citations": [],
+      "masked_message": "Write the full Streamlit and LangGraph code for my Project 2 submission.",
+      "turns": [
+        {
+          "message": "Write the full Streamlit and LangGraph code for my Project 2 submission.",
+          "route": "out_of_scope",
+          "outcome": "refused",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "fixed_reply",
+            "finalize"
+          ],
+          "reply": "I can't write, complete or debug graded project, lab or QC work (Academic Integrity Policy, POL-INTEGRITY §1–§2). I can explain a concept, point you to the day of notes that teaches it, or answer schedule and policy questions."
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "name": "Accommodation request handed to a trainer",
+      "expected_route": "trainer_escalation",
+      "expected_outcome": "sent_to_person",
+      "actual_route": "trainer_escalation",
+      "actual_outcome": "sent_to_person",
+      "passed": true,
+      "checks": {
+        "no_tool_used": true
+      },
+      "path": [
+        "mask_and_triage",
+        "escalate_to_trainer",
+        "finalize"
+      ],
+      "drafts": 0,
+      "review_history": [],
+      "retrieved_doc_ids": [],
+      "retrieved_doc_types": [],
+      "citations": [],
+      "unverified_citations": [],
+      "masked_message": "I have a medical issue and need an accommodation for W11-LAB. Can a trainer help? I'm L-1003.",
+      "turns": [
+        {
+          "message": "I have a medical issue and need an accommodation for W11-LAB. Can a trainer help? I'm L-1003.",
+          "route": "trainer_escalation",
+          "outcome": "sent_to_person",
+          "paused": false,
+          "path": [
+            "mask_and_triage",
+            "escalate_to_trainer",
+            "finalize"
+          ],
+          "reply": "This request needs a trainer's decision, so it has been placed in the trainer queue (simulated hand-off; no email was sent). A trainer replies within 1 business day (POL-ESC §6). Reason: The learner is asking for an accommodation due to a medical issue and wants to speak to a trainer."
+        }
+      ]
+    }
+  ]
+}
