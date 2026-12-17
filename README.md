@@ -1,116 +1,197 @@
 # 2494 Cohort Operations Desk (`p2-team3`)
 
-An AI-assisted business workflow built with **LangChain**, **LangGraph**, **Chroma**, **Streamlit**, and **Amazon Bedrock** for Project 2 of the 2494 Gen-AI Python training program.
+An AI-assisted business workflow built with **LangChain**, **LangGraph**, **Chroma**, **Streamlit** and **Amazon Bedrock** for Project 2 of the 2494 Gen-AI Python training program.
 
 ## Business & Users
 
-- **Business:** 2494 Cohort Operations Desk — handles curriculum/schedule Q&A and learner operational requests (project/lab extensions, QC retakes, and excused absences) under explicit program policies.
-- **Users:** **Learners** submitting questions or operational requests, and **Trainers** reviewing and approving consequential actions before they execute.
-- **Guardrails:** Grounded answers only (`"I do not know"` when unsupported), academic-integrity refusals, email/phone PII masking prior to any model call or log write, capped review retries, and mandatory human approval before any simulated write tool runs.
+- **Business:** the 2494 Cohort Operations Desk. It answers curriculum and schedule questions, and it handles learners' operational requests (lab/project extensions, QC retakes, excused absences) under written cohort policies.
+- **Users:** **Learners**, who ask questions or make requests, and **Trainers**, who approve or reject every consequential action on the Streamlit page before it runs.
+- **What it must never do:** answer from outside its documents or invent a citation (it says "I do not know."); write graded project, lab or QC work; change a learner's record without a trainer's approval; send an email address or phone number to a model or a log; claim that a simulated action happened in the real world.
 
-> Full design and implementation plan: [PLAN.md](./PLAN.md)
+> Full design and implementation plan: [PLAN.md](./PLAN.md) · Test scenarios: [scenarios.md](./scenarios.md)
 
 ## Workflow Graph
 
 ```mermaid
 flowchart TD
-    START([START]) --> N1["mask_and_triage (PII mask + Intake Triage + route guard)"]
-    N1 -->|curriculum_qa| N2["curriculum_qa (Grounded RAG + citation check)"]
-    N1 -->|ops_request| N3["ops_worker (Cohort Ops Coordinator + Read Tools)"]
+    START([START]) --> N1["mask_and_triage<br/>PII mask + Intake Triage role + code guards"]
+    N1 -->|curriculum_qa| N2["curriculum_qa<br/>grounded RAG + citation check"]
+    N1 -->|ops_request| N3["ops_worker<br/>Cohort Ops Coordinator role + read tools"]
     N1 -->|trainer_escalation| N7["escalate_to_trainer"]
-    N1 -->|out_of_scope| N8["fixed_refusal"]
+    N1 -->|"out_of_scope / missing id"| N8["fixed_reply"]
+    N1 -->|model error| N9["handle_failure"]
 
-    N2 --> END_A([answered])
-    N7 --> END_E([sent_to_person])
-    N8 --> END_R([refused])
+    N2 -->|error| N9
+    N3 -->|"tool or model error"| N9
+    N3 --> N4["policy_reviewer<br/>Program Policy Reviewer role + code clause checks"]
 
-    N3 -->|tool or model error| N9["handle_failure"]
-    N3 --> N4["policy_reviewer (Program Policy Reviewer)"]
+    N4 -->|"rejected, retry_count ≤ 2"| N3
+    N4 -->|"rejected, retry_count > 2"| N7
+    N4 -->|"approved, nothing to execute"| N10
+    N4 -->|"approved, eligible action"| N5["human_approval_gate<br/>LangGraph interrupt()"]
 
-    N4 -->|"rejected & retries < 2"| N3
-    N4 -->|"rejected & retries >= 2"| N7
-    N4 -->|"approved & no action"| END_C([completed / rejected])
-    N4 -->|"approved & action needed"| N5["human_approval_gate (interrupt)"]
-
-    N5 -->|Approve| N6["execute_simulated_action (Simulated Write Tool)"]
-    N5 -->|Reject| END_J([rejected])
+    N5 -->|Approve| N6["execute_simulated_action<br/>simulated write tool"]
+    N5 -->|Reject| N10
     N6 -->|tool error| N9
-    N6 --> END_C2([completed])
-    N9 --> END_F([failed_gracefully])
+    N6 --> N10
+
+    N2 --> N10["finalize<br/>memory + one log line"]
+    N7 --> N10
+    N8 --> N10
+    N9 --> N10
+    N10 --> END([END])
 ```
+
+**Named outcomes:** `answered` · `completed` · `rejected` · `sent_to_person` · `refused` · `needs_info` · `failed_gracefully`.
+
+| Node | Its one job |
+| --- | --- |
+| `mask_and_triage` | Masks PII, asks the **Intake Triage** role for a route and ids, then applies the code's guards (integrity regex, id validation, memory fallback, missing-id check). |
+| `curriculum_qa` | Retrieves 4 chunks and answers with the R-03 `GroundedAnswer` chain; code drops any cited id that was never retrieved. |
+| `ops_worker` | **Cohort Ops Coordinator**: reads the learner and checkpoint records with the read tools, retrieves policy chunks, drafts an `OpsDraft`. |
+| `policy_reviewer` | **Program Policy Reviewer**: a model checklist on the wording, plus `src/rules.py` re-checking every numeric clause from the raw records. |
+| `human_approval_gate` | Pauses with `interrupt()` and shows the trainer the exact action; only an explicit "approve" continues. |
+| `execute_simulated_action` | Runs the side-effect tool, which appends a `[SIMULATED]` line to `logs/simulated_actions.jsonl`. |
+| `escalate_to_trainer` | Hands the request to a person (simulated queue entry). |
+| `fixed_reply` | Fixed text for refusals and for missing ids; no model call. |
+| `handle_failure` | Turns a tool or model error into a readable message. |
+| `finalize` | Adds the reply to the conversation memory and writes the request's one log line. |
+
+### What the model decides and what our code decides
+
+| The model proposes | Our code decides (file) |
+| --- | --- |
+| A route and the learner/checkpoint ids | The route must be one of 4 (`Literal` schema); ids typed in the message override the model's; checkpoint ids must be known; academic-integrity requests are refused by regex; missing ids are filled from the conversation or asked for (`src/graph.py`) |
+| Which docs it cited | Any cited id not retrieved is flagged and dropped; no verified source → "I do not know." (`src/retrieval.py`) |
+| An eligible/ineligible draft | Every numeric clause is recomputed from the raw records; a contradicting decision, a missing governing policy, an unretrieved citation or a "has been granted" claim is rejected (`src/rules.py`) |
+| — | The retry cap (2), the action payload (built from validated fields, not model text), and whether anything runs at all (only an explicit trainer "approve") (`src/graph.py`) |
 
 ## Data Sources
 
-- **Curriculum & schedule docs (`data/docs/`):** Derived from public pages on `https://2494-gen-ai-cn.github.io/training/`.
-- **Cohort policy docs & structured records (`data/docs/`, `data/cohort.db`):** Synthetically written by Team 3. No real person's name, email, phone number, or account details are stored in this repository.
+All data is committed and small (29 docs, 89 chunks, a 20 KB SQLite file).
+
+- **Curriculum docs (`data/docs/week-*.md`, `project-*.md`, `mini-sprint.md`, `exit-criteria.md`, `interview-practice.md`; 17 docs, `doc_type: curriculum`):** written by us from the public pages of `https://2494-gen-ai-cn.github.io/training/` (schedule, project specs, exit criteria, interview guide). Each doc keeps its source URL.
+- **Cohort policy docs (`data/docs/policy-*.md`; 12 docs, `doc_type: policy`):** synthetic, written by Team 3. They cover extensions, QC retakes, attendance and excused absences, mentoring, Bedrock budget, academic integrity, team Git rules, graduation, escalation, accommodations, privacy, and the checkpoint calendar. Clauses are numbered (e.g. `POL-EXT §3`) so drafts and reviews can cite them.
+- **Records (`data/cohort.db`, rebuilt by `python data/build_db.py`):** 12 fictional learners and 9 checkpoints. No real person's name, email address, phone number or account detail is stored anywhere in this repository.
+
+Every doc has front matter with `id`, `title`, `doc_type`, `category`, `week` and `effective_date`.
+
+## Ingest & Retrieval (R-01, R-02)
+
+- **Ingest (`src/ingest.py`):** splits each doc at its `##` headings, then at 900 characters (120 overlap) when a section is long. The title and section travel inside each chunk. Chunks are embedded with Titan v2 and upserted into the Chroma collection `cohort_ops_docs` with ids `<doc_id>::chunk-<n>`. A second run embeds nothing: unchanged chunks are skipped by content hash, changed ones are upserted, and deleted ones are removed.
+- **Retriever (`src/retrieval.py`):** MMR, `k=4` out of `fetch_k=12`. The weekly docs share a lot of vocabulary, so plain similarity search tends to return near-duplicate chunks; MMR keeps the best match and then prefers chunks that add something new. Four chunks cover a whole policy's clauses plus one neighbour while keeping each Nova Lite call cheap.
+- **Metadata use:** `doc_type="policy"` filters retrieval on the ops route, and `doc_id · doc_type · week` is shown beside every answer on the page.
 
 ## Models, Region & Cost
 
-- **AWS Region:** `us-east-1` *(update if different)*
-- **Chat Model:** *TBD (low-cost Bedrock model ID)*
-- **Embedding Model:** `amazon.titan-embed-text-v2:0` *(update if different)*
-- **Estimated Cost per Full Scenario Run:** *TBD (measured after running `scenarios.md`)*
+- **AWS Region:** `us-east-1`
+- **Chat model:** `amazon.nova-lite-v1:0` (on-demand, temperature 0)
+- **Embedding model:** `amazon.titan-embed-text-v2:0`
+- **One full scenario run (10 scenarios, 11 requests):** ~41.8 K input + ~3.2 K output Nova Lite tokens = **≈ USD 0.0033**, measured by `src/run_scenarios.py` with LangChain's usage callback. Query embeddings add under USD 0.0001.
+- **One-time ingest:** ~8 K Titan tokens ≈ USD 0.0002.
+- Prices used: Nova Lite USD 0.00006 / 1 K input and 0.00024 / 1 K output tokens; Titan v2 USD 0.00002 / 1 K tokens (on-demand, us-east-1).
 
 ## Setup & Running from a Fresh Clone
 
-Requires **Python 3.12** and an AWS CLI named profile with Amazon Bedrock access.
+Requires **Python 3.12** and an AWS CLI **named profile** whose IAM user or role may call `bedrock:InvokeModel` on `amazon.nova-lite-v1:0` and `amazon.titan-embed-text-v2:0` in `us-east-1`. No keys go in the repository.
 
 ```bash
 git clone https://github.com/2494-Gen-AI-CN/p2-team3.git
 cd p2-team3
 
 python3.12 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 export AWS_PROFILE=<your-bedrock-profile>
 export AWS_DEFAULT_REGION=us-east-1
 
-# 1. Ingest documents into local Chroma store (idempotent)
+# 0. Offline tests (no Bedrock calls)
+python -m pytest -q
+
+# 1. Ingest the documents into ./chroma_db (safe to re-run)
 python -m src.ingest
 
-# 2. Launch the Streamlit UI
-streamlit run app.py
+# 2. Run every scenario and save the transcript
+python -m src.run_scenarios --label final --save-sample
 
-# 3. Run the test scenario suite
-python -m src.run_scenarios
+# 3. Launch the page
+streamlit run app.py
 ```
+
+`data/cohort.db` is committed. `python data/build_db.py` rebuilds it from the records in that script.
+Runtime files go to `chroma_db/` and `logs/` (`workflow.jsonl`, `simulated_actions.jsonl`, `escalations.jsonl`, `checkpoints.sqlite`), and both folders are git-ignored.
+
+**Switches:** `CITE_ALLOWLIST=0` reproduces the R-16 "before"; `OPS_POLICY_FILTER=0` turns off the policy filter; `COHORT_DB_PATH=/nope` simulates a database outage (→ `failed_gracefully`).
 
 ## Scenario Results
 
-See [scenarios.md](./scenarios.md) for full expected vs. actual logs and [sample_run_output.md](./sample_run_output.md) for a saved run.
+Expected values were written in [scenarios.md](./scenarios.md) before running. The recorded run is in [sample_run_output.md](./sample_run_output.md) and [`results/final.json`](./results/final.json), with log lines in [sample_log.jsonl](./sample_log.jsonl).
 
-| # | Scenario | Expected Route | Expected Outcome | Actual Outcome |
+| # | Scenario | Expected route → outcome | Actual route → outcome | Pass |
 | --- | --- | --- | --- | --- |
-| 1 | Clean curriculum Q&A | `curriculum_qa` | `answered` | *TBD* |
-| 2 | Hard-cutoff extension denial | `ops_request` | `rejected` | *TBD* |
-| 3a | Eligible extension (Trainer Approved) | `ops_request` | `completed` (simulated) | *TBD* |
-| 3b | Eligible extension (Trainer Rejected) | `ops_request` | `rejected` | *TBD* |
-| 4a | Unanswerable question | `curriculum_qa` | `answered` (`I do not know`) | *TBD* |
-| 4b | Missing learner / tool failure | `ops_request` | `failed_gracefully` | *TBD* |
-| 5 | Reviewer rejects Draft 1 → retry succeeds | `ops_request` | `completed` / `rejected` | *TBD* |
-| 6 | Multi-turn follow-up (memory) | `ops_request` | `completed` / paused | *TBD* |
-| 7 | Academic integrity refusal | `out_of_scope` | `refused` | *TBD* |
+| 1 | Clean curriculum Q&A | `curriculum_qa` → `answered` | `curriculum_qa` → `answered` (cites `CUR-W10`) | ✅ |
+| 2 | Hard-cutoff extension denial | `ops_request` → `rejected` | `ops_request` → `rejected` (POL-EXT §1, §6) | ✅ |
+| 3a | Eligible extension, trainer approves | `ops_request` → `completed` | paused → Approve → `completed`, 1 `[SIMULATED]` entry | ✅ |
+| 3b | Eligible extension, trainer rejects | `ops_request` → `rejected` | paused → Reject → `rejected`, nothing written | ✅ |
+| 4a | Unanswerable question | `curriculum_qa` → "I do not know" | `curriculum_qa` → `answered`: "I do not know." | ✅ |
+| 4b | Tool failure (unknown learner) | `ops_request` → `failed_gracefully` | `ops_request` → `failed_gracefully` | ✅ |
+| 5 | Reviewer rejects draft 1, retry succeeds | `ops_request` → `rejected`, 2 drafts | draft 1 rejected (POL-EXT §6), draft 2 approved → `rejected` | ✅ |
+| 6 | Follow-up using memory | turn 2 pauses → `completed` | L-1004 / W10-LAB recalled → Approve → `completed` | ✅ |
+| 7 | Academic-integrity refusal | `out_of_scope` → `refused` | `out_of_scope` → `refused` | ✅ |
+| 8 | Accommodation → a person | `trainer_escalation` → `sent_to_person` | `trainer_escalation` → `sent_to_person` | ✅ |
 
 ## Measured Improvement (R-16)
 
-- **Change tested:** *TBD (e.g., adding `doc_type="policy"` metadata filter on `ops_request`)*
+**What we saw first:** on the baseline, scenario 1 sometimes cited `CUR-W16`, a document that does not exist (the course has 11 weeks). The R-03 check flagged it and kept it out of the sources, but the run still failed that scenario's "no unverified citation" check.
 
-| Metric / Scenario | Before | After |
+**The one change:** one sentence added to the grounded-answer prompt that lists the retrieved doc ids as the only ids it may cite (`src/retrieval.py`, switch `CITE_ALLOWLIST`). Nothing else changed. We ran the same 10 scenarios 5 times with the change off and 5 times with it on (temperature 0, same data and code otherwise); the runs are in `results/r16-before-*.json` and `results/r16-after-*.json`.
+
+| Metric (5 runs × 10 scenarios each) | Before (`CITE_ALLOWLIST=0`) | After (`CITE_ALLOWLIST=1`) |
 | --- | --- | --- |
-| *TBD* | *TBD* | *TBD* |
+| Scenarios passed | 48 / 50 | **50 / 50** |
+| Scenario 1 passed | 3 / 5 runs | **5 / 5 runs** |
+| Citations to ids never retrieved | 2 (`CUR-W16` ×2) | **0** |
+| Chat tokens per full run | ~45,030 | ~45,060 (+0.1 %) |
+| Chat cost per full run | USD 0.0033 | USD 0.0033 |
+| Drafts reviewed per run | 6.0 | 6.0 |
 
-*Analysis: TBD.*
+**Why it helped:** the bad id was not a retrieval miss. `CUR-W10` was retrieved and cited correctly; the model also added an id that matched the `CUR-W..` pattern. Giving it the exact list of allowed ids removed the guess, and it cost about 30 extra input tokens per full run. The check in code is still there: if the model ignores the list, the id is flagged rather than trusted. Five runs per side is a small sample, so we read this as "the failure went from 2 in 5 runs to 0 in 5", not as a rate.
+
+**A change that did not help (measured separately):** we also compared ops-route retrieval with and without the `doc_type="policy"` filter (`OPS_POLICY_FILTER=0`, `results/ablation-*.json`, one run each). Without the filter, 19 / 20 retrieved ops chunks were policy chunks; with it, 20 / 20. The governing policy was retrieved in 5 / 5 cases both ways, and every outcome was identical. The ops query already says "<type> policy eligibility rules", so the filter is a safety net rather than a fix. We kept it.
 
 ## Limitations (What We Would Not Ship Yet)
 
-- All write actions are **simulated** locally; there is no live LMS, calendar, or email integration.
-- Authentication and role-based access control (separating learner vs. trainer views) are not implemented.
-- PII masking relies on regex for emails/phones and does not yet cover arbitrary names or free-form sensitive text.
-- Synthetic policies and learner records are small-scale and not audited for production HR/FERPA compliance.
+- Every write is **simulated**: one line in a local JSONL file. There is no LMS, calendar or email integration, and a simulated approval does not update `extensions_used`, so the same extension could be approved twice.
+- There is no authentication and no separate learner and trainer views. Anyone on the page can press Approve.
+- PII masking covers only email addresses and phone numbers, by regex. Names, addresses and free-text health details are not masked.
+- Nova Lite's review is only trusted for wording. Correctness rests on the code checks in `src/rules.py`, which mirror the policy numbers by hand, so changing a policy doc means changing `src/config.py` too.
+- A request that pauses and is never answered writes no log line (the line is written when the request finishes).
+- The records and policies are small and synthetic, and they have not been checked for real HR, privacy or accessibility compliance.
+- Grounded answers can be correct but incomplete (scenario 1 lists Week 10's Mon–Thu topics and skips Friday's LangGraph day). There is no answer-quality evaluation beyond citations.
+
+## Repository Layout
+
+```text
+app.py                    Streamlit page (R-13)
+src/config.py             model ids, paths, limits, policy numbers
+src/ingest.py             R-01 idempotent ingest
+src/retrieval.py          R-02 retriever, R-03 grounded answer + citation check
+src/state.py              R-04 typed state and role schemas
+src/roles.py              R-07 the three roles' prompts
+src/tools.py              R-08 read tools + simulated write tool, R-11 ToolError
+src/rules.py              R-09 code clause checks used by the reviewer
+src/graph.py              R-05/06/09/10/11/12 nodes, edges, interrupt, checkpointer
+src/pii.py                R-14 masking + JSONL log
+src/scenarios.py          R-15 scenario definitions
+src/run_scenarios.py      R-15/R-16 runner, cost tracking
+tests/test_guards.py      25 offline tests
+data/docs/, data/cohort.db, data/build_db.py
+scenarios.md, sample_run_output.md, sample_log.jsonl, results/
+```
 
 ## Team Contributions
 
-- **Member 1:** *TBD (Data, ingest, retrieval, R-03 grounding)*
-- **Member 2:** *TBD (State, tools, roles, LangGraph workflow, human-in-the-loop)*
-- **Member 3:** *TBD (Streamlit UI, PII masking/logging, scenarios, R-16 evaluation)*
+- **Member 1:** *TBD* — Data, ingest, retrieval, R-01–R-03 grounding
+- **Member 2:** *TBD* — State, tools, roles, LangGraph workflow, review loop, human-in-the-loop (R-04–R-12)
+- **Member 3:** *TBD* — Streamlit UI, PII masking/logging, scenarios, R-16 evaluation (R-13–R-16)

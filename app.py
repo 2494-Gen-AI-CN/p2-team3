@@ -1,0 +1,182 @@
+"""R-13: the Streamlit page for the 2494 Cohort Operations Desk.
+
+    streamlit run app.py
+
+A learner sends a request and reads the reply with its sources and the path it took
+through the graph. When the graph pauses before a simulated action, a trainer approves
+or rejects it with a button.
+"""
+
+import json
+import uuid
+
+import streamlit as st
+
+from src import config
+from src.graph import build_graph, resume, sqlite_checkpointer, submit
+from src.pii import mask_pii
+from src.scenarios import SCENARIOS
+
+st.set_page_config(page_title="2494 Cohort Operations Desk", page_icon="🎓", layout="wide")
+
+OUTCOME_STYLE = {
+    "answered": ("green", "answered"),
+    "completed": ("green", "completed"),
+    "rejected": ("orange", "rejected"),
+    "refused": ("gray", "refused"),
+    "needs_info": ("blue", "needs info"),
+    "sent_to_person": ("violet", "sent to a person"),
+    "failed_gracefully": ("red", "failed gracefully"),
+}
+
+
+@st.cache_resource
+def get_graph():
+    # SqliteSaver keeps each conversation's state between page reruns and restarts (R-12).
+    return build_graph(sqlite_checkpointer())
+
+
+def new_conversation():
+    st.session_state.thread_id = f"ui-{uuid.uuid4().hex[:8]}"
+    st.session_state.turns = []
+
+
+if "thread_id" not in st.session_state:
+    new_conversation()
+
+graph = get_graph()
+
+
+def run_safely(fn, *args):
+    try:
+        return fn(graph, st.session_state.thread_id, *args)
+    except Exception as exc:  # the graph handles tool/model errors; this guards the page itself
+        return {"final_response": f"Sorry, something went wrong ({type(exc).__name__}). Nothing was changed.",
+                "outcome": "failed_gracefully", "paused": False, "visited_nodes": []}
+
+
+def send(text: str):
+    state = run_safely(submit, text)
+    st.session_state.turns.append({"user": mask_pii(text), "state": state})
+
+
+def decide(decision: str, note: str):
+    state = run_safely(resume, decision, note)
+    st.session_state.turns[-1]["state"] = state
+    st.session_state.turns[-1]["decision"] = decision
+
+
+# --- Sidebar ---------------------------------------------------------------------------
+with st.sidebar:
+    st.header("🎓 Cohort Operations Desk")
+    st.caption("Curriculum Q&A and cohort requests, checked against policy, approved by a trainer.")
+    st.button("New conversation", on_click=new_conversation, width="stretch")
+    st.caption(f"Conversation id: `{st.session_state.thread_id}`")
+    st.divider()
+    st.subheader("Try a scenario")
+    paused_now = bool(st.session_state.turns and st.session_state.turns[-1]["state"].get("paused"))
+    for sc in SCENARIOS:
+        if sc["id"] == "3b":
+            continue
+        first = sc["turns"][0]["message"]
+        if st.button(f"{sc['id']}. {sc['name']}", key=f"sc-{sc['id']}", width="stretch", disabled=paused_now):
+            send(first)
+            st.rerun()
+    st.caption("Scenario 6 turn 2: “Got it - go ahead and submit that extension request for them.”")
+    st.divider()
+    st.subheader("Simulated actions log")
+    if config.SIMULATED_ACTIONS_LOG.exists():
+        entries = [json.loads(line) for line in config.SIMULATED_ACTIONS_LOG.read_text().splitlines()[-5:]]
+        for e in reversed(entries):
+            st.caption(f"`{e['action_id']}` {e['action_type']} · {e['learner_id']} · {e['target_id']} — [SIMULATED]")
+    else:
+        st.caption("Nothing recorded yet.")
+    st.caption(f"Model: `{config.CHAT_MODEL_ID}` · Embeddings: `{config.EMBED_MODEL_ID}` · Region: `{config.AWS_REGION}`")
+
+
+# --- Conversation ----------------------------------------------------------------------
+st.title("2494 Cohort Operations Desk")
+st.caption(
+    "Ask about the course schedule and policies, or request an extension, QC retake or excused absence "
+    "for a learner id (L-1001 … L-1012). Emails and phone numbers are masked before any model or log "
+    "sees them. Every record change is **simulated**."
+)
+
+
+def render_trace(state: dict):
+    route = state.get("route") or "—"
+    color, label = OUTCOME_STYLE.get(state.get("outcome"), ("gray", "paused for approval" if state.get("paused") else "—"))
+    ops = route == "ops_request"
+    st.markdown(f":blue-badge[route: {route}] :{color}-badge[outcome: {label}]"
+                + (f" :gray-badge[learner: {state['learner_id']}]" if ops and state.get("learner_id") else "")
+                + (f" :gray-badge[checkpoint: {state['target_checkpoint']}]" if ops and state.get("target_checkpoint") else ""))
+    path = state.get("visited_nodes", [])
+    if path:
+        st.caption("Path: " + " → ".join(f"`{n}`" for n in path))
+    if state.get("citations") or state.get("unverified_citations"):
+        with st.expander("Sources", expanded=True):
+            for c in state.get("citations", []):
+                st.markdown(f"- {c['line']}")
+            for bad in state.get("unverified_citations", []):
+                st.markdown(f"- :red[⚠ `{bad}` was cited but never retrieved — flagged and not shown as a source]")
+    if state.get("review_history"):
+        with st.expander(f"Policy review ({len(state['review_history'])} draft(s), limit {config.MAX_RETRIES} retries)"):
+            for h in state["review_history"]:
+                verdict = "✅ approved" if h["approved"] else "❌ rejected"
+                st.markdown(f"**Draft {h['draft_number']}** — decision `{h['decision']}` — {verdict}")
+                for v in h["code_violations"]:
+                    st.markdown(f"- code check: {v}")
+                for v in h["model_violations"]:
+                    st.markdown(f"- reviewer model: {v}")
+    if state.get("retrieved_docs"):
+        with st.expander("Retrieved chunks"):
+            for d in state["retrieved_docs"]:
+                st.markdown(f"**{d['chunk_id']}** · {d['doc_type']} · week {d['week']}")
+                st.caption(d["text"][:400])
+    if state.get("record_snapshot"):
+        with st.expander("Records read by the tools"):
+            st.json(state["record_snapshot"])
+
+
+for i, turn in enumerate(st.session_state.turns):
+    with st.chat_message("user"):
+        st.markdown(turn["user"])
+    state = turn["state"]
+    with st.chat_message("assistant"):
+        if state.get("paused"):
+            st.info("This request is eligible and is waiting for a trainer's decision.")
+            st.markdown(state["interrupt"]["draft_response"])
+        else:
+            st.markdown(state.get("final_response") or "—")
+        render_trace(state)
+
+    is_last = i == len(st.session_state.turns) - 1
+    if state.get("paused") and is_last:
+        action = state["interrupt"]["action"]
+        with st.container(border=True):
+            st.subheader("🧑‍🏫 Trainer approval needed")
+            st.markdown(
+                f"The desk wants to run **`{action['action_type']}`** for **{action['learner_id']}** "
+                f"on **{action['target_id']}** ({action['reason']}). This writes a **[SIMULATED]** entry "
+                "to the local log only."
+            )
+            st.markdown("Policy checks (computed by code from the records):")
+            st.table([{"clause": c["clause"], "passed": "✅" if c["passed"] else "❌", "record": c["detail"]}
+                      for c in action["clause_results"]])
+            note = st.text_input("Trainer note (optional)", key=f"note-{i}")
+            col1, col2 = st.columns(2)
+            if col1.button("✅ Approve", type="primary", width="stretch", key=f"approve-{i}"):
+                decide("approve", note)
+                st.rerun()
+            if col2.button("❌ Reject", width="stretch", key=f"reject-{i}"):
+                decide("reject", note)
+                st.rerun()
+
+paused = bool(st.session_state.turns and st.session_state.turns[-1]["state"].get("paused"))
+prompt = st.chat_input(
+    "Waiting for the trainer's decision above…" if paused else "Ask a question or make a request",
+    disabled=paused,
+)
+if prompt:
+    send(prompt)
+    st.rerun()

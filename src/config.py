@@ -40,8 +40,11 @@ CHUNK_OVERLAP = 120
 RETRIEVER_K = 4  # four chunks fit a policy's clauses plus a neighbour, at low token cost
 RETRIEVER_FETCH_K = 12  # MMR re-ranks 12 candidates so the 4 kept are not near-duplicates
 RETRIEVER_LAMBDA = 0.6  # leans to relevance, with some diversity
-# R-16 switch: filter ops-route retrieval to doc_type="policy". On by default (the "after").
+# Filter ops-route retrieval to doc_type="policy" (measured as a side experiment; see README).
 OPS_POLICY_FILTER = os.getenv("OPS_POLICY_FILTER", "1") != "0"
+# R-16 change: list the retrieved doc ids in the grounded-answer prompt as the only ids it may
+# cite. On by default (the "after"); CITE_ALLOWLIST=0 reproduces the "before".
+CITE_ALLOWLIST = os.getenv("CITE_ALLOWLIST", "1") != "0"
 
 # --- Workflow limits the code enforces -------------------------------------------
 MAX_RETRIES = 2  # a rejected draft is retried at most twice, then sent to a trainer
