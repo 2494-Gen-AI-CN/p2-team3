@@ -203,8 +203,6 @@ data/docs/, data/cohort.db, data/build_db.py, data/fetch_notes.py
 scenarios.md, sample_run_output.md, sample_log.jsonl, results/
 ```
 
-## Team Contributions
+## Team Members
 
-- **Member 1:** *TBD* — Data, ingest, retrieval, R-01–R-03 grounding
-- **Member 2:** *TBD* — State, tools, roles, LangGraph workflow, review loop, human-in-the-loop (R-04–R-12)
-- **Member 3:** *TBD* — Streamlit UI, PII masking/logging, scenarios, R-16 evaluation (R-13–R-16)
+Tristan Nguyen, Shashwat Sharma
