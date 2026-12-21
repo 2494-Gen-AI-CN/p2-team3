@@ -25,4 +25,4 @@ Checkpoint ids used by the desk, with due dates (Eastern time, 23:59 unless note
 ## QC exams (hard cutoffs; failed QCs follow POL-QC)
 - QC3 — Data fundamentals & Gen AI fundamentals — 2026-11-13.
 - QC4 — AI/ML fundamentals, TensorFlow & vector databases — 2026-12-10.
-- QC5 — LangChain, LangGraph & agentic AI — 2026-12-21.
+- QC5 — LangChain, LangGraph & agentic AI — 2026-12-23.

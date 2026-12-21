@@ -112,7 +112,7 @@ class CohortWorkflowState(TypedDict, total=False):
     learner_id: Optional[str]
     target_checkpoint: Optional[str]  # 'checkpoint_id' is reserved by LangGraph
     # Retrieval and records
-    retrieved_docs: list[dict]  # [{doc_id, chunk_id, doc_type, week, title, section, text}]
+    retrieved_docs: list[dict]  # [{doc_id, chunk_id, doc_type, week, title, section, url, text}]
     record_snapshot: dict  # raw tool output: {"learner": {...}, "checkpoint": {...}}
     # Draft / review loop (R-09)
     draft: Optional[dict]  # OpsDraft

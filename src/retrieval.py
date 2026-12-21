@@ -10,6 +10,7 @@ Metadata: ``doc_type`` filters ops-route retrieval to policies (the R-16 change)
 ``doc_id · doc_type · week`` is shown beside every answer.
 """
 
+import html
 from functools import lru_cache
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -42,6 +43,7 @@ def retrieve(query: str, doc_type: str | None = None, k: int = config.RETRIEVER_
             "week": d.metadata["week"],
             "title": d.metadata["title"],
             "section": d.metadata.get("section", ""),
+            "url": source_url(d.metadata.get("source", "")),
             "text": d.page_content,
         }
         for d in retriever.invoke(query)
@@ -52,6 +54,11 @@ def format_context(docs: list[dict]) -> str:
     return "\n\n".join(
         f"[doc_id: {d['doc_id']} | doc_type: {d['doc_type']} | week: {d['week']}]\n{d['text']}" for d in docs
     )
+
+
+def source_url(source: str) -> str | None:
+    """The public page a document came from. Our synthetic policies have none."""
+    return source if source.startswith(("https://", "http://")) else None
 
 
 def source_line(d: dict) -> str:
@@ -80,6 +87,8 @@ GROUNDED_PROMPT = ChatPromptTemplate.from_messages(
             "- If the documents do not contain the answer, set can_answer to false and leave answer empty.\n"
             "- Cite the doc_id of every document you used in cited_doc_ids, exactly as written in the "
             "[doc_id: ...] header.{allowlist}\n"
+            "- If the documents give a link for what is asked, include the full URL exactly as written. "
+            "A message that only names a tool or a link asks where to find it: answer in a full sentence.\n"
             "- Keep the answer under 120 words.\n\n"
             "Documents:\n{context}",
         ),
@@ -114,4 +123,7 @@ def verify_answer(result: GroundedAnswer, docs: list[dict]) -> dict:
     unverified = [i for i in cited if i not in retrieved]
     if not result.can_answer or not result.answer.strip() or not verified:
         return {"answer": config.I_DO_NOT_KNOW, "can_answer": False, "citations": [], "unverified_citations": unverified}
-    return {"answer": result.answer.strip(), "can_answer": True, "citations": verified, "unverified_citations": unverified}
+    answer = html.unescape(result.answer).strip()  # the model sometimes writes &amp; inside a URL
+    if answer[0] == answer[-1] and answer[0] in "\"'":  # or quotes the whole answer, which breaks a link
+        answer = answer[1:-1].strip()
+    return {"answer": answer, "can_answer": True, "citations": verified, "unverified_citations": unverified}

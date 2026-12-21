@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w10d1">
+<title>W10·D1 — Data connections: loaders, embeddings &amp; the vector store | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Data connections: loaders, embeddings &amp; the vector store, from two CSV files to vectors on your disk</h1>
+        <div class="meta">
+          <span><b>Week 10</b> · Day 1</span>
+          <span>Mon Dec 14, 2026</span>
+          <span>LangChain</span>
+          <span><b>~36 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-03 · python 3.12.10 · langchain-core 1.9.0 · langchain-aws 1.10.0 · langchain-community 0.4.2 · langchain-text-splitters 1.2.0 · langchain-chroma 1.2.0 · chromadb 1.5.9 · numpy 2.5.5</span>
+        </div>
+        <p class="summary">This page assumes the previous page's work: a Bedrock model called through LangChain, answering from a
+        context pasted into a prompt by hand, in the <code>rag-chatbot</code> folder's Python 3.12 virtual environment.
+        It teaches the four blocks that build where that context will come from: <code>CSVLoader</code> and the
+        <code>Document</code> shape, a text splitter with its chunk size, overlap and start index, Titan Text Embeddings
+        V2 through <code>BedrockEmbeddings</code>, and a Chroma collection set to cosine distance. It ends with an ingest
+        script that rebuilds 30 help-centre articles and 389 forum chunks in about a minute, for under a tenth of a cent.
+        Afterwards you can explain why long documents are split, why a collection keeps one embedding model, what
+        Chroma's score means and why a rerun does not double the collection.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Big picture</div>
+        <h2>Introduction to data connections: the road from files to vectors</h2>
+        <p>The previous page's model answered from a context pasted into the prompt by hand. Two hundred forum posts cannot be
+        pasted into every prompt, so the context has to be found, starting with a job that turns every article and post
+        into vectors on disk.</p>
+        <h3>Five building blocks</h3>
+        <p>LangChain splits retrieval into five building blocks, and each one takes the output of the one before
+        it:<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <ul>
+          <li>a document loader reads a source, such as a CSV file, and returns standard <code>Document</code> objects</li>
+          <li>a text splitter breaks large documents into smaller chunks that can be retrieved one at a time and that fit in a model's context window</li>
+          <li>an embedding model turns each chunk into a vector, a fixed-length list of numbers that places its meaning</li>
+          <li>a vector store, a database built for storing and searching vectors, keeps every chunk beside its vector</li>
+          <li>a retriever takes a question and hands back the closest chunks.</li>
+        </ul>
+        <p>The course calls the first four blocks data connections, because together they connect your own files to a
+        model that has never seen them. The fifth, the retriever, is Tuesday's. Keeping the blocks apart means a PDF loader or
+        a different store replaces one block and leaves the rest alone.</p>
+        <p>The vector store does the similarity calculation itself, and the embedding model only turns text into
+        numbers.<sup class="cite"><a href="#src-2">2</a></sup> The store compares those numbers and ranks them.</p>
+        <h3>Indexing runs once, questions run every time</h3>
+        <p>LangChain's RAG tutorial calls the first phase indexing: you take the source content and convert chunks of it
+        into numerical representations.<sup class="cite"><a href="#src-3">3</a></sup> Load, split, embed and store all
+        belong to it. They run when the source changes, a new article or an edited post, and their result waits on disk.
+        The second phase, the query phase, runs once for every question a customer asks.</p>
+        <p>That split is why ingestion, the job that loads, splits, embeds and stores, is a script of its own. One full
+        ingestion of this help centre and forum makes 419 embedding calls and takes about a minute. A question needs one
+        embedding call for itself. Running ingestion inside every question would repeat that minute, and its cost, for
+        every customer.</p>
+        <p>In most RAG code you spot the indexing phase as three lines:
+        <code>docs = loader.load()</code>, then <code>chunks = splitter.split_documents(docs)</code>, then
+        <code>store.add_documents(chunks, ids=ids)</code>. LangChain's own tutorial pipeline has the same
+        shape.<sup class="cite"><a href="#src-3">3</a></sup> The trade-off here is a whole rebuild on every run, which
+        stays simple and always consistent for 230 records; a team with millions updates only the records that changed,
+        keyed by id.</p>
+        <h3>Where this page's code runs</h3>
+        <p>Every example runs on your own machine, in the <code>rag-chatbot</code> folder with Friday's Python 3.12
+        virtual environment active. A new Git Bash window needs four lines before Python touches AWS:</p>
+<pre><code>cd rag-chatbot
+source .venv/Scripts/activate
+export AWS_PROFILE=rag-course
+export PYTHONUTF8=1
+python --version</code></pre>
+<pre class="out">Python 3.12.10</pre>
+        <p>The version line proves <code>python</code> is the virtual environment's 3.12 and not the course's 3.15.
+        The two exports are Friday's: the profile boto3 reads and UTF-8 mode, which matters here because two forum
+        posts hold non-ASCII text. The examples below are
+        short scripts: save each one in <code>rag-chatbot</code> and run it with <code>python</code>.</p>
+        <h3>Week 8's pipeline placed on the blocks</h3>
+        <p>Week 8's semantic search ran seven steps, from loading the posts to upserting them into Chroma and
+        Pinecone.<sup class="cite"><a href="#src-4">4</a></sup> Placed on LangChain's blocks:</p>
+        <table>
+          <thead><tr><th>Week 8 step</th><th>LangChain block</th><th>This week</th></tr></thead>
+          <tbody>
+            <tr><td>Fetch and clean the posts</td><td>Loader</td><td><code>CSVLoader</code> reads the cleaned posts from a CSV file</td></tr>
+            <tr><td>Tag and build metadata</td><td>Loader metadata</td><td><code>metadata_columns</code> copies <code>topic</code> and <code>orgs</code> into each document</td></tr>
+            <tr><td>Cut each post at 1,000 characters</td><td>Transformer, a crude one that dropped text</td><td>A splitter keeps every character, in chunks of at most 500</td></tr>
+            <tr><td>MiniLM on the laptop, 384 numbers</td><td>Embedding model</td><td>Titan Text Embeddings V2 on Bedrock, 1,024 numbers</td></tr>
+            <tr><td>Upsert into Chroma</td><td>Vector store</td><td>Chroma through LangChain, cosine distance</td></tr>
+          </tbody>
+        </table>
+        <p>Week 8's vectors cannot be carried over. MiniLM wrote 384 numbers per
+        text<sup class="cite"><a href="#src-4">4</a></sup> and Titan writes
+        1,024,<sup class="cite"><a href="#src-2">2</a></sup> so a Titan question cannot even be lined up against a
+        MiniLM vector. Even two models with the same length place meaning differently, so their numbers are not
+        comparable. That is week 8's rule of one embedding model per collection, and it is why the whole collection is
+        embedded again with Titan.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Load, split, embed and store make the indexing phase; retrieval is the query phase.</li>
+          <li>Indexing runs when the source changes, so it lives in its own script.</li>
+          <li>Vectors from one embedding model cannot be searched with another model's question.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Between a folder of documents and a model answering from them there are five steps: load the files into
+          documents, split them into chunks, embed each chunk, store the vectors in a vector store, and at question time
+          retrieve the closest chunks and put them in the prompt.</p>
+          <p>Ingestion is a separate job because it only needs to run when the source changes. Embedding everything costs
+          hundreds of calls, while a question needs one, so I build the store once and query it many times.</p>
+          <p>A store built with one embedding model can't be searched with another, because each model places meaning in
+          its own space, often with a different number of dimensions. If I change the model I re-embed the whole
+          collection.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Load</div>
+        <h2>Document loaders: files in, Documents out</h2>
+        <h3>What a loader returns</h3>
+        <p>Every later block works on one shape, LangChain's <code>Document</code>. It holds three
+        things:<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <ul>
+          <li><code>page_content</code>, a string: the text that will be embedded and shown to the model</li>
+          <li><code>metadata</code>, a dict (Python's key-to-value mapping) of facts about the text, such as where it came from</li>
+          <li><code>id</code>, optional: a name for the record once it is stored.</li>
+        </ul>
+        <p>An individual <code>Document</code> often represents a chunk of a larger
+        document,<sup class="cite"><a href="#src-5">5</a></sup> so the same class carries a whole article now and a
+        piece of a forum post after the splitter.</p>
+        <p>A document loader is the class that reads one kind of source and returns a list of these. All loaders
+        implement the <code>BaseLoader</code> interface, so they share two methods: <code>load()</code> loads all
+        documents at once, and <code>lazy_load()</code> streams them one at a time, which suits large
+        datasets.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <p>A list of thirty articles fits in memory easily, so this page uses <code>load()</code>; a million-page archive would be read with <code>lazy_load()</code> in a loop,
+        so that only one document is held at a time. LangChain's loader index groups its loaders by source, from
+        webpages and PDFs to databases and common file types.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <h3>CSVLoader and its column arguments</h3>
+        <p>A CSV file is a text table: one record per line, values separated by commas, and a first line that names the
+        columns. The help-centre file's header is <code>id,title,text,category,product,updated</code>:</p>
+        <ul>
+          <li><code>id</code>, the article id, <code>kb-001</code> to <code>kb-030</code></li>
+          <li><code>title</code>, the article's title</li>
+          <li><code>text</code>, the article itself</li>
+          <li><code>category</code>, the kind of question, such as <code>account</code></li>
+          <li><code>product</code>, where the article applies, such as <code>web</code></li>
+          <li><code>updated</code>, the year the article was last updated, written as digits.</li>
+        </ul>
+        <p><code>CSVLoader</code> turns each row into
+        one <code>Document</code>, and its arguments decide where each column
+        goes:<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <table>
+          <thead><tr><th>Argument</th><th>What it controls</th><th>Help-centre value</th></tr></thead>
+          <tbody>
+            <tr><td><code>source_column</code></td><td>whose value goes into <code>metadata["source"]</code></td><td><code>"id"</code></td></tr>
+            <tr><td><code>content_columns</code></td><td>which columns become <code>page_content</code>, one <code>column: value</code> line each</td><td><code>["title", "text"]</code></td></tr>
+            <tr><td><code>metadata_columns</code></td><td>which columns are copied into <code>metadata</code></td><td><code>["title", "category", "product", "updated"]</code></td></tr>
+            <tr><td><code>encoding</code></td><td>how the file's bytes become text</td><td><code>"utf-8"</code></td></tr>
+          </tbody>
+        </table>
+<pre><code>from langchain_community.document_loaders import CSVLoader
+
+loader = CSVLoader(
+    "data/help_centre.csv",
+    source_column="id",
+    content_columns=["title", "text"],
+    metadata_columns=["title", "category", "product", "updated"],
+    encoding="utf-8",
+)
+docs = loader.load()
+print(len(docs))
+print(docs[0].page_content.splitlines()[0])
+print(docs[0].metadata)
+print(docs[0].id)</code></pre>
+<pre class="out">30
+title: Resetting a forgotten password
+{'source': 'kb-001', 'row': 0, 'title': 'Resetting a forgotten password', 'category': 'account', 'product': 'web', 'updated': '2025'}
+None</pre>
+        <p>Thirty rows gave thirty documents. <code>splitlines()[0]</code> prints only the first line of
+        <code>page_content</code>; the second starts <code>text: Choose Forgot password</code>, so the title and the
+        article travel together and both reach the embedding.<sup class="cite"><a href="#src-7">7</a></sup> In the
+        metadata, <code>source</code> is the article id, <code>row</code> is the row number counted from 0 (an
+        <code>int</code>), and every other value is a string exactly as read from the file, so <code>'2025'</code> is
+        text. The last line, <code>None</code>, shows that a loaded document has no id yet; the store gives it
+        one.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>The forum file holds an id, a topic, the organisations a post names and the post's text. It loads the same way
+        with <code>content_columns=["text"]</code> and <code>metadata_columns=["topic", "orgs"]</code>.
+        Leave out <code>encoding="utf-8"</code> on Python 3.12 under Windows and the file is read as cp1252, an old
+        Windows character set: there is no error, but the two posts with non-ASCII text, <code>post-109</code> and
+        <code>post-142</code>, come out garbled.<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <h3>A sunset package, and writing your own loader</h3>
+        <p><code>CSVLoader</code> lives in <code>langchain-community</code>, which is being sunset: it accepts no new
+        integrations, and integrations are moving to standalone packages.<sup class="cite"><a href="#src-7">7</a></sup><sup class="cite"><a href="#src-9">9</a></sup>
+        Importing it prints a <code>DeprecationWarning</code> that begins "<code>langchain-community</code> is being sunset
+        and is no longer actively maintained". The warning does not stop the run, and the pinned version works. The outputs
+        on this page leave that warning line out.</p>
+        <p>The trade-off is building on a package nobody will fix, so a team plans its move. One way out is your own
+        loader, a short loop over Python's <code>csv</code> module:</p>
+<pre><code>import csv
+
+from langchain_core.documents import Document
+
+with open("data/help_centre.csv", newline="", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))
+docs = [
+    Document(page_content=row["text"], metadata={"source": row["id"]})
+    for row in rows
+]
+print(len(docs), docs[0].metadata)</code></pre>
+<pre class="out">30 {'source': 'kb-001'}</pre>
+        <p><code>csv.DictReader</code> takes the field names from the first row and gives each later row as a dict keyed
+        by them. The file is opened with <code>newline=''</code>, as the <code>csv</code> documentation asks, so the module
+        handles line endings itself.<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <p>A text holding a comma survives because the writer's default, <code>QUOTE_MINIMAL</code>, quotes any field
+        that holds the delimiter, a quote or a line ending.<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <h3>Which metadata to keep</h3>
+        <p>Keep in <code>metadata</code> what you will filter on and what you will cite. Tuesday narrows a search to one
+        <code>category</code> of article or one <code>topic</code> of the forum, and this week's answers name the
+        <code>source</code> they came from. Any other column only makes every record bigger.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A Document is page_content, a metadata dict and an optional id.</li>
+          <li>CSVLoader's arguments choose the source column, the content columns and the metadata columns.</li>
+          <li>CSVLoader's package is being sunset; it still works, and a team plans to move off it.</li>
+          <li>Keep metadata you will filter on or cite, and pass the encoding explicitly.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A document loader reads a source and returns a list of LangChain Documents. Each Document has page content,
+          which is the text, a metadata dictionary, and an optional id that the vector store fills in later.</p>
+          <p>In CSVLoader, source column picks the column that becomes the source in metadata, content columns pick what
+          goes into the text, one "column: value" line each, and metadata columns pick what gets copied into metadata for
+          filtering and citing.</p>
+          <p>load returns every document at once, which is fine for a few hundred rows. For a large archive I'd use lazy
+          load and loop over it, so only one document is in memory at a time.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Transform</div>
+        <h2>Document transformers: splitting long text into chunks</h2>
+        <h3>Why split at all</h3>
+        <p>A document transformer changes documents after loading, and the one every RAG project uses is a text splitter.
+        Splitters break large documents into smaller chunks that can be retrieved individually and that fit within a
+        model's context window.<sup class="cite"><a href="#src-10">10</a></sup></p>
+        <p>Titan Text Embeddings V2 accepts up to 8,192 tokens or 50,000 characters, and AWS still recommends cutting
+        documents into logical segments, such as paragraphs or sections, for
+        retrieval.<sup class="cite"><a href="#src-2">2</a></sup> LangChain's tutorial says the same: a page is often
+        too coarse, so split further and a relevant passage is not diluted by the text around
+        it.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>The intuition is that one vector stands for the whole text it came from. A long post that covers a launch
+        delay and then a camera budget gets one vector somewhere between the two subjects, and a question about the
+        camera matches it only half well. Cut the post in two and the camera half gets a vector of its own.</p>
+        <p>Only the forum file needs splitting. The longest help-centre <code>page_content</code> is 255 characters,
+        below the 500-character chunk size, so every article stays one chunk. Forum posts run from 112 to 2,999
+        characters, so the long ones are cut.</p>
+        <h3>RecursiveCharacterTextSplitter: size, overlap and separators</h3>
+        <p>For most use cases LangChain says to start with <code>RecursiveCharacterTextSplitter</code>, from the
+        <code>langchain-text-splitters</code> package. It tries to keep larger units such as paragraphs whole and steps
+        down to smaller ones only when a unit is too big.<sup class="cite"><a href="#src-10">10</a></sup> Its
+        default separators, tried in this order, are:<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <ul>
+          <li><code>"\n\n"</code>, a blank line, which usually ends a paragraph</li>
+          <li><code>"\n"</code>, a line break</li>
+          <li><code>" "</code>, a space between two words</li>
+          <li><code>""</code>, anywhere at all, the last resort.</li>
+        </ul>
+        <p>Week 8's cleaning turned every newline in these posts into a space, so here the splitter cuts at spaces,
+        between words. The size is measured in characters through a <code>length_function</code>, and the overlap is a
+        target number of characters that neighbouring chunks share, which reduces the information lost when a passage is
+        cut in two.<sup class="cite"><a href="#src-11">11</a></sup></p>
+<pre><code>from langchain_community.document_loaders import CSVLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+forum = CSVLoader(
+    "data/forum_posts.csv", source_column="id", content_columns=["text"],
+    metadata_columns=["topic", "orgs"], encoding="utf-8",
+).load()
+splitter = RecursiveCharacterTextSplitter(
+    chunk_size=500, chunk_overlap=50, add_start_index=True
+)
+chunks = splitter.split_documents(forum)
+print(len(forum), len(chunks))
+print(min(len(c.page_content) for c in chunks), max(len(c.page_content) for c in chunks))
+print(sorted(chunks[0].metadata))</code></pre>
+<pre class="out">200 389
+48 500
+['orgs', 'row', 'source', 'start_index', 'topic']</pre>
+        <p><code>split_documents</code> takes the 200 loaded posts and returns 389 chunks. The second line shows the
+        size rule held: no chunk is longer than 500 characters, and the shortest, 48, is the tail end of a post. The last
+        line lists the metadata keys of a chunk: it keeps the <code>source</code>, <code>row</code>, <code>topic</code> and
+        <code>orgs</code> of its post and gains <code>start_index</code>.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <p><code>chunk_size</code> counts characters, not tokens or words, and the
+        <code>text: </code> prefix that <code>CSVLoader</code> writes counts toward the
+        500.<sup class="cite"><a href="#src-11">11</a></sup> At Titan's average of 4.7 characters per English
+        token, 500 characters is about 106 tokens, far inside its limit.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <div class="ix-spot" data-snippet="splitter = RecursiveCharacterTextSplitter(&#10;    chunk_size=500,  # 500 tokens per chunk&#10;    chunk_overlap=50,&#10;)" data-q="A reviewer flags the comment on this splitter. What is wrong with it?" data-a="chunk_size counts characters through the length function, not tokens. 500 characters is about 106 tokens of English at 4.7 characters per token."></div>
+        <h3>start_index and an id for every chunk</h3>
+        <p>With <code>add_start_index=True</code> each chunk keeps a <code>start_index</code> metadata field, its
+        character offset in the original document.<sup class="cite"><a href="#src-5">5</a></sup> Added at the bottom of
+        the script above, these lines look at one long post and then build an id for every chunk:</p>
+<pre><code>post = [c for c in chunks if c.metadata["source"] == "post-3"]
+print([c.metadata["start_index"] for c in post][:2])
+ids = [f"{c.metadata['source']}-{c.metadata['start_index']}" for c in chunks]
+print(len(ids), len(set(ids)))</code></pre>
+<pre class="out">[0, 452]
+389 389</pre>
+        <p>The first chunk of <code>post-3</code> starts at character 0 and the second at character 452, before the first
+        one has ended. The text from 452 to the end of the first chunk appears in both, at most 50 characters: that is
+        the overlap, so two neighbouring chunks printed side by side repeat a few words.</p>
+        <p>The f-string joins a post's id and the offset into ids such as <code>post-3-452</code>. <code>set(ids)</code>
+        keeps only distinct values, and 389 of 389 means every chunk has an id of its own. An article stays one chunk, so
+        its id is simply its <code>source</code>, such as <code>kb-001</code>.</p>
+        <h3>Choosing a chunk size</h3>
+        <p>An interviewer's next question is how to choose the size. Both directions cost something:</p>
+        <table>
+          <thead><tr><th>Choice</th><th>Gains</th><th>Loses</th></tr></thead>
+          <tbody>
+            <tr><td>Small chunks</td><td>match a question precisely</td><td>lose the context around the match</td></tr>
+            <tr><td>Large chunks</td><td>carry their context with them</td><td>dilute the match with unrelated text</td></tr>
+            <tr><td>No overlap</td><td>store each character once</td><td>a sentence cut at a boundary is whole in neither chunk</td></tr>
+            <tr><td>Large overlap</td><td>keep boundary sentences whole</td><td>store and embed much of the text twice</td></tr>
+          </tbody>
+        </table>
+        <p>LangChain's tutorial uses <code>chunk_size=1000</code> and
+        <code>chunk_overlap=200</code>;<sup class="cite"><a href="#src-5">5</a></sup> this project uses 500 and 50 for
+        short forum posts. Neither number is fixed: try real questions against the store and read what
+        comes back.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Split long posts so each vector stands for one subject; short articles stay whole.</li>
+          <li>chunk_size counts characters, and overlap repeats up to 50 of them across a boundary.</li>
+          <li>start_index records where a chunk began, giving each chunk a stable id.</li>
+          <li>Chunk size is chosen by testing retrieval on real questions.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Even though Titan accepts over eight thousand tokens, I split long documents, because one vector stands for
+          the whole text. A focused chunk matches a question better than a long post that covers three subjects.</p>
+          <p>Chunk size is the maximum length of a chunk in characters, and overlap is how much neighbours share. Too
+          small and the chunk loses its context; too big and the match gets diluted. No overlap can cut a sentence in
+          half; a big overlap stores the text twice.</p>
+          <p>start index is the character offset where a chunk began in its original document. I use it with the source
+          id to give every chunk a stable id, like post-3-452.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Embed</div>
+        <h2>Text embedding with Titan Text Embeddings V2</h2>
+        <h3>embed_query and embed_documents</h3>
+        <p>An embedding model turns a text into a fixed-length vector of numbers, placed so that texts with similar
+        meaning get vectors pointing in similar directions. Every LangChain embedding class has two methods:
+        <code>embed_documents</code> embeds a list of texts, and <code>embed_query</code> embeds a single
+        query.<sup class="cite"><a href="#src-13">13</a></sup> On Bedrock the class is
+        <code>BedrockEmbeddings</code>, imported from <code>langchain_aws</code>.<sup class="cite"><a href="#src-14">14</a></sup></p>
+<pre><code>import numpy as np
+from langchain_aws import BedrockEmbeddings
+
+embeddings = BedrockEmbeddings(
+    model_id="amazon.titan-embed-text-v2:0", region_name="us-east-1", normalize=True
+)
+query = embeddings.embed_query("I can't get into my account")
+print(len(query))
+print(round(float(np.dot(query, query)), 3))</code></pre>
+<pre class="out">1024
+1.0</pre>
+        <p><code>model_id</code> names Titan Text Embeddings V2 and <code>region_name</code> the AWS Region whose
+        endpoint answers. No key appears: boto3 finds the <code>rag-course</code> profile through
+        <code>AWS_PROFILE</code>. The question came back as 1,024 numbers. A vector's dot product with itself is its
+        length squared, so 1.0 means the vector has length 1, a unit vector.</p>
+        <p>Read in the pinned version's source, <code>BedrockEmbeddings</code> calls Titan once per text; only
+        Cohere's models get a batched path.<sup class="cite"><a href="#src-15">15</a></sup> So <code>embed_documents</code> on thirty
+        articles makes thirty network calls. The two methods return the same kind of vector; their names say which side
+        of the search a text is on.</p>
+        <h3>1,024 numbers of length 1</h3>
+        <p>Titan V2's request body takes a few fields, and its response carries the vector and
+        <code>inputTextTokenCount</code>, the number of tokens you are billed
+        for:<sup class="cite"><a href="#src-16">16</a></sup></p>
+        <table>
+          <thead><tr><th>Request field</th><th>What it sets</th></tr></thead>
+          <tbody>
+            <tr><td><code>inputText</code></td><td>the text to embed (required)</td></tr>
+            <tr><td><code>dimensions</code></td><td>the vector's length: 1024 by default, or 512 or 256</td></tr>
+            <tr><td><code>normalize</code></td><td>whether the vector is scaled to length 1; defaults to true</td></tr>
+          </tbody>
+        </table>
+        <p>Length 1 matters because, for two unit vectors, the dot product equals the cosine similarity, the measure of
+        the angle between them that a cosine store compares. Added below the script above, these lines embed the first
+        help-centre article and compare it with the question:</p>
+<pre><code>from langchain_community.document_loaders import CSVLoader
+
+docs = CSVLoader(
+    "data/help_centre.csv", source_column="id", content_columns=["title", "text"],
+    encoding="utf-8",
+).load()
+article = embeddings.embed_query(docs[0].page_content)
+print(round(float(np.dot(query, article)), 3))</code></pre>
+        <p>It prints <code>0.308</code>, the cosine similarity of the question and article <code>kb-001</code>. On a
+        scale where 1 is the same direction, that is a modest match. Chroma reports the same pair as a cosine distance of
+        1 − 0.308 = 0.692, as the next step shows.</p>
+        <p><code>normalize=True</code> in <code>BedrockEmbeddings</code> divides each vector by its length with numpy on
+        your machine.<sup class="cite"><a href="#src-15">15</a></sup> The class's default, read in the
+        pinned version's source, is <code>False</code>.<sup class="cite"><a href="#src-15">15</a></sup> Titan V2 already returns unit vectors, because its own
+        <code>normalize</code> defaults to true, so a call without the flag also measured length 1.0; the flag is kept
+        to state the intent.<sup class="cite"><a href="#src-16">16</a></sup></p>
+        <h3>One model per collection</h3>
+        <p>The documents and the question must be embedded by the same model, because the store compares the question's
+        vector with the stored ones, and only one model's numbers are comparable with each other. Search a Titan
+        collection with a MiniLM question and the call fails on the length or returns nonsense. Changing the model
+        means embedding the whole collection again.</p>
+        <p>A hosted model such as Titan needs no PyTorch and no model download on your laptop. The trade-off is that
+        every text is a paid network call, throttled per minute, and the vectors tie the collection to that
+        model.<sup class="cite"><a href="#src-2">2</a></sup> On sight, a <code>BedrockEmbeddings(model_id=...)</code>
+        line tells you which model a collection belongs to, and <code>len(embeddings.embed_query(...))</code> printing
+        1024 tells you it is Titan V2's default size.</p>
+        <h3>What embedding costs, and how fast it runs</h3>
+        <p>The numbers that set the cost and the speed are these:</p>
+        <table>
+          <thead><tr><th>Fact</th><th>Value for Titan Text Embeddings V2 in us-east-1</th></tr></thead>
+          <tbody>
+            <tr><td>Price on demand</td><td>US$0.00002 per 1,000 input tokens, US$0.02 per million (price list of 2026-12-01)</td></tr>
+            <tr><td>Throttled by</td><td>requests per minute, not tokens per minute</td></tr>
+            <tr><td>Default quota</td><td>6,000 requests and 300,000 tokens per minute, not adjustable</td></tr>
+          </tbody>
+        </table>
+        <p>Sources for the rows: the price list,<sup class="cite"><a href="#src-17">17</a></sup><sup class="cite"><a href="#src-18">18</a></sup>
+        the Titan page for the throttling,<sup class="cite"><a href="#src-2">2</a></sup> and the AWS General Reference
+        for the quota.<sup class="cite"><a href="#src-19">19</a></sup> An account's own quota might be lower than the
+        published default, depending on things like its age and payment history, and Service Quotas shows the applied
+        value.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <p>Worked through for one full ingestion: about 154,000 characters at 4.7 characters per token is about 33,000
+        tokens, and 33,000 × US$0.02 ÷ 1,000,000 is US$0.00066, about US$0.0007. Each call took about 0.13 seconds after
+        a first one of 0.5, so 419 calls in a row take about a minute and never pass about 460 a minute, far below 6,000.
+        Amazon's own models need no AWS Marketplace subscription before the first
+        call.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>embed_documents embeds a list of texts; embed_query embeds one question.</li>
+          <li>Titan V2 returns 1,024 numbers of length 1, so a dot product is a cosine similarity.</li>
+          <li>One model per collection: a new model means embedding everything again.</li>
+          <li>One full ingestion is about 33,000 tokens, under a tenth of a cent.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>embed documents takes a list of texts and returns one vector each; embed query takes the user's question and
+          returns one vector. With Titan both make one call per text and give the same kind of vector.</p>
+          <p>The question and the documents have to come from the same embedding model, because each model places
+          meaning in its own space. If I switch models, I re-embed the whole collection.</p>
+          <p>To cost an ingestion I count the characters, divide by about 4.7 to get tokens, and multiply by the price.
+          For this help centre and forum that's about 33,000 tokens at two cents per million, well under a tenth of a
+          cent.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Store</div>
+        <h2>The vector store: Chroma through LangChain</h2>
+        <h3>What a vector store adds</h3>
+        <p>In LangChain's words, a vector store stores embedded data and performs similarity search, and every store
+        offers the same few methods: <code>add_documents</code>, <code>delete</code> by id, and
+        <code>similarity_search</code>.<sup class="cite"><a href="#src-22">22</a></sup> A Python list of vectors in
+        memory could hold the numbers too. The store adds what a list lacks:</p>
+        <ul>
+          <li>the data stays on disk between runs of your program</li>
+          <li>the text and metadata sit beside each vector, so a search hands back readable documents</li>
+          <li>each record has an id, so one record can be replaced or deleted</li>
+          <li>the store does the ranking, closest first.</li>
+        </ul>
+        <p>Week 8 called Chroma through its own client. Here LangChain's <code>Chroma</code> class, from
+        <code>langchain-chroma</code>, wraps it and takes an embedding model, so it embeds every text you add and every
+        question you search with. A collection, week 8's word, is a named set of records inside one Chroma database,
+        all embedded by one model.</p>
+        <h3>Opening a collection with cosine distance</h3>
+        <p>The project opens both of its collections through one function in <code>store.py</code>.
+        <code>config.py</code>, the project's file of constants, supplies three of them:</p>
+        <ul>
+          <li><code>EMBED_MODEL_ID = "amazon.titan-embed-text-v2:0"</code></li>
+          <li><code>CHROMA_DIR = "chroma"</code>, the folder the collections live in</li>
+          <li><code>REGION = "us-east-1"</code>, set on Friday.</li>
+        </ul>
+<pre><code>"""Open the project's Chroma collections."""
+
+from langchain_aws import BedrockEmbeddings
+from langchain_chroma import Chroma
+
+from config import CHROMA_DIR, EMBED_MODEL_ID, REGION
+
+
+def make_embeddings():
+    """Return the Titan V2 embedding model."""
+    return BedrockEmbeddings(model_id=EMBED_MODEL_ID, region_name=REGION, normalize=True)
+
+
+def open_store(name):
+    """Open one Chroma collection in the project's chroma folder."""
+    return Chroma(
+        collection_name=name,
+        embedding_function=make_embeddings(),
+        persist_directory=CHROMA_DIR,
+        collection_configuration={"hnsw": {"space": "cosine"}},
+    )</code></pre>
+        <p>Importing this module prints nothing; it only defines two functions. <code>open_store("help_centre")</code>
+        opens the collection of that name in the <code>chroma</code> folder.
+        <code>persist_directory</code> is what keeps your data across runs of the
+        program.<sup class="cite"><a href="#src-23">23</a></sup> <code>embedding_function</code> is the model the
+        store calls for every text and every question.</p>
+        <p><code>collection_configuration</code> picks the distance. Chroma's default is <code>l2</code>, the straight-line
+        distance; <code>{"hnsw": {"space": "cosine"}}</code> asks for cosine distance, 1 minus the cosine similarity, which
+        measures only the angle between vectors and ignores their
+        length.<sup class="cite"><a href="#src-24">24</a></sup> Chroma lists the settings you can change after a
+        collection exists, and space is not one of them, so set it on the first run; a collection made without it uses
+        l2.<sup class="cite"><a href="#src-24">24</a></sup> Putting it in one function means no file can
+        forget it.</p>
+        <h3>Adding with ids and searching with scores</h3>
+        <p>This script stores the first six help-centre articles in a small collection of their own and asks two
+        questions of it:</p>
+<pre><code>from langchain_community.document_loaders import CSVLoader
+
+from store import open_store
+
+docs = CSVLoader(
+    "data/help_centre.csv", source_column="id", content_columns=["title", "text"],
+    encoding="utf-8",
+).load()[:6]
+store = open_store("six_articles")
+store.add_documents(docs, ids=[d.metadata["source"] for d in docs])
+for question in ["I forgot my password", "I can't get into my account"]:
+    for doc, distance in store.similarity_search_with_score(question, k=2):
+        print(question, "|", doc.id, round(distance, 3))</code></pre>
+<pre class="out">I forgot my password | kb-001 0.435
+I forgot my password | kb-004 0.884
+I can't get into my account | kb-004 0.653
+I can't get into my account | kb-001 0.692</pre>
+        <p><code>[:6]</code> keeps articles <code>kb-001</code> to <code>kb-006</code>, and
+        <code>add_documents(..., ids=...)</code> stores each under its article id rather than a random
+        one.<sup class="cite"><a href="#src-23">23</a></sup> <code>similarity_search_with_score</code> returns pairs of
+        a document and a score, and <code>k=2</code> asks for the two closest. Each returned document carries its stored
+        id in <code>doc.id</code>, which the loader had left as
+        <code>None</code>.<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <p>With the cosine space the score is a cosine distance, so a lower score means more
+        similar.<sup class="cite"><a href="#src-24">24</a></sup> The password question finds <code>kb-001</code>,
+        "Resetting a forgotten password", at 0.435, well ahead of 0.884. The second question puts <code>kb-004</code>,
+        "Deleting your account", first at 0.653, and <code>kb-001</code> second at 0.692, which is 1 − 0.308 from the
+        previous step. Wording about an account pulls the question toward the deletion article, so the closest vector may not be the right answer.</p>
+        <div class="ix-predict" data-q="Chroma returns 0.435 for kb-001 and 0.884 for kb-004. Which is the better match, and what are the two numbers as cosine similarities?" data-a="kb-001, because a lower cosine distance is closer. As similarities they are 1 − 0.435 = 0.565 and 1 − 0.884 = 0.116."></div>
+        <p>LangChain warns that score meaning varies by provider; its own example returns a distance that falls as
+        similarity rises.<sup class="cite"><a href="#src-5">5</a></sup> The run above shows the same for this Chroma
+        collection: 0.435 for the matching article and 0.884 for the other. A store from another vendor can return
+        a similarity, where higher is better, so read the docs before you sort.</p>
+        <h3>Local and hosted stores</h3>
+        <p>This Chroma store is a folder of files read by one program on one machine, which suits a project that one
+        person runs. A service that many users query at once needs a store that runs as a server or a hosted service.
+        Week 8's Pinecone is the hosted option; whether this project moves to it is a question for later this week. On sight, a
+        <code>persist_directory</code> argument means a local folder.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A vector store keeps text, metadata, an id and a vector together, on disk, and ranks them.</li>
+          <li>Set cosine distance when the collection is created; the default is l2.</li>
+          <li>Chroma's score is a distance: lower is closer, and 0 is the same direction.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A vector store keeps each chunk's vector together with its text, metadata and id, on disk, and does the
+          similarity search for me. A list of vectors in memory would be gone when the program stops, and I'd have to
+          write the ranking and the lookups myself.</p>
+          <p>Chroma's similarity search with score returns a cosine distance when the collection is set to cosine, so
+          lower is better. A distance of 0.435 is a closer match than 0.884, and the similarity is just one minus the
+          distance.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Ingest</div>
+        <h2>The ingest script, and running it twice</h2>
+        <h3>ingest.py from top to bottom</h3>
+        <p>The four blocks meet in one script. <code>config.py</code> adds <code>HELP_COLLECTION = "help_centre"</code>
+        and <code>FORUM_COLLECTION = "forum"</code> to its constants, and <code>ingest.py</code> rebuilds both
+        collections:</p>
+<pre><code>"""Rebuild the help-centre and forum collections in Chroma."""
+
+import time
+
+from langchain_community.document_loaders import CSVLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from config import FORUM_COLLECTION, HELP_COLLECTION
+from store import open_store
+
+
+def load_help_centre():
+    """Load one Document per help-centre article."""
+    loader = CSVLoader(
+        "data/help_centre.csv", source_column="id", content_columns=["title", "text"],
+        metadata_columns=["title", "category", "product", "updated"], encoding="utf-8",
+    )
+    return loader.load()
+
+
+def load_forum():
+    """Load the forum posts and split them into chunks."""
+    loader = CSVLoader(
+        "data/forum_posts.csv", source_column="id", content_columns=["text"],
+        metadata_columns=["topic", "orgs"], encoding="utf-8",
+    )
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=500, chunk_overlap=50, add_start_index=True
+    )
+    return splitter.split_documents(loader.load())
+
+
+def rebuild(name, docs, ids):
+    """Empty one collection, fill it again and print its size."""
+    store = open_store(name)
+    store.reset_collection()
+    store.add_documents(docs, ids=ids)
+    print(name, len(store.get(include=[])["ids"]))
+
+
+def main():
+    """Rebuild both collections and report the time taken."""
+    start = time.perf_counter()
+    help_docs = load_help_centre()
+    rebuild(HELP_COLLECTION, help_docs, [d.metadata["source"] for d in help_docs])
+    chunks = load_forum()
+    ids = [f"{c.metadata['source']}-{c.metadata['start_index']}" for c in chunks]
+    rebuild(FORUM_COLLECTION, chunks, ids)
+    print(f"done in {time.perf_counter() - start:.0f} s")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        <p>Saved, the file prints nothing; it runs in the next subsection. Read it as the steps of this page in order:</p>
+        <ol>
+          <li><code>load_help_centre</code> is the help-centre loader from earlier, one document per article.</li>
+          <li><code>load_forum</code> loads the posts and returns the splitter's chunks, 500 characters at most.</li>
+          <li><code>rebuild</code> opens a collection through <code>open_store</code>, empties it, adds the documents with their ids and prints the count.</li>
+          <li><code>main</code> gives articles their <code>source</code> as id and chunks <code>source</code> plus <code>start_index</code>.</li>
+        </ol>
+        <p><code>get</code>'s <code>include</code> list names what to return beside the ids, which always come back;
+        left out, it means the metadata and the texts.<sup class="cite"><a href="#src-27">27</a></sup> An empty list
+        returns the ids alone, and <code>len</code> counts them.
+        <code>time.perf_counter</code> is week 8's clock for elapsed time, and <code>:.0f</code> prints the seconds with
+        no decimals. The <code>if __name__ == "__main__":</code> guard runs <code>main</code> only when the file is run,
+        not when it is imported.</p>
+        <h3>A run: output, time and cost</h3>
+        <p>Before running it, work out what it will cost. Thirty articles and 389 chunks make 419 calls to Titan, about
+        33,000 tokens, and at US$0.02 per million tokens that is about
+        US$0.0007.<sup class="cite"><a href="#src-18">18</a></sup> At about 0.13 seconds a call, the run takes about
+        a minute, far inside the default quota of 6,000 calls a minute.<sup class="cite"><a href="#src-19">19</a></sup></p>
+<pre><code>python ingest.py
+python ingest.py</code></pre>
+        <p>Each run prints <code>help_centre 30</code>, then <code>forum 389</code>, then a line such as <code>done in 60 s</code>, about a
+        minute; the <code>DeprecationWarning</code> from <code>langchain-community</code> comes first and
+        does not stop anything. The second run prints the same two counts: the collections were rebuilt, not doubled.
+        The <code>chroma</code> folder now holds both collections, and Git ignores it, because anyone can rebuild it from
+        the two CSV files.</p>
+        <h3>What a rerun does</h3>
+        <p>Two mechanisms keep the counts at 30 and 389. <code>reset_collection()</code> deletes the collection and
+        recreates an empty one,<sup class="cite"><a href="#src-25">25</a></sup> and a run on 2026-12-03 showed the new
+        collection keeps cosine. Under <code>add_documents</code>, langchain-chroma calls Chroma's
+        <code>upsert</code>, which creates the ids that are new and updates the ones that
+        exist.<sup class="cite"><a href="#src-26">26</a></sup></p>
+        <p><code>ingest.py</code> resets first, so each rerun empties every collection and refills it with the same
+        ids. Stable ids alone would also stop a rerun from doubling the collection. The reset matters when the ids
+        change. Set <code>chunk_size=400</code> and the second chunk of <code>post-3</code> starts somewhere else, so
+        <code>post-3-452</code> is never made again. Without the reset it stays in the collection beside the new chunks,
+        and a search can still return its old text.</p>
+        <table>
+          <thead><tr><th>Rerun</th><th>Without <code>reset_collection()</code></th><th>With it</th></tr></thead>
+          <tbody>
+            <tr><td>Same chunk size, same ids</td><td>each record replaced; 389 stays 389</td><td>rebuilt; 389</td></tr>
+            <tr><td>New chunk size, new ids</td><td>old chunks stay beside the new ones; the count grows</td><td>only the new chunks</td></tr>
+          </tbody>
+        </table>
+        <h3>Rebuilding whole against updating by id</h3>
+        <p>A whole rebuild on every run is simple and always consistent, and for 230 records it costs a minute and a
+        fraction of a cent. A team with millions of records cannot pay that on every change, so it updates only the
+        records that changed: upsert the changed ids and delete the removed ones, which every store supports by
+        id.<sup class="cite"><a href="#src-22">22</a></sup> Either way, ids that come from the data, such as
+        <code>kb-001</code> or <code>post-3-452</code>, are what make a record findable again.</p>
+        <p><code>python ingest.py</code> has to run before anything opens a collection, because a store opened before
+        ingestion is empty. Tuesday's retriever opens these same two collections by
+        name.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>ingest.py loads, splits, embeds and stores both collections in one run of about a minute.</li>
+          <li>A rerun prints 30 and 389 again: the reset empties each collection, and stable ids alone would also stop doubling.</li>
+          <li>reset_collection removes chunks whose ids a new chunk size no longer makes.</li>
+          <li>Large teams update changed ids instead of rebuilding everything.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I give every chunk a stable id built from the data, like the post id plus the chunk's start offset. Adding a
+          record with an id that already exists replaces it, so rerunning the ingest gives the same count instead of
+          doubling it.</p>
+          <p>For a small corpus I rebuild the whole collection on every run, because it's simple and always consistent;
+          resetting first also clears chunks whose ids no longer exist. For a large corpus I'd only upsert the records
+          that changed and delete the ones that were removed, by id.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task" data-id="t1" data-title="Document loaders" data-q="Write &lt;code&gt;load_csv(path, source_column, content_columns, metadata_columns)&lt;/code&gt;, a loader of your own that follows CSVLoader&#x27;s column rules, with a dict standing in for each Document. Open the file at &lt;code&gt;path&lt;/code&gt; with &lt;code&gt;newline=&quot;&quot;&lt;/code&gt; and &lt;code&gt;encoding=&quot;utf-8&quot;&lt;/code&gt;, read it with &lt;code&gt;csv.DictReader&lt;/code&gt;, and return a list with one dict per row, holding two keys. &lt;code&gt;&quot;page_content&quot;&lt;/code&gt; is one &lt;code&gt;column: value&lt;/code&gt; line for each column in &lt;code&gt;content_columns&lt;/code&gt;, in that order, joined with &lt;code&gt;&quot;\n&quot;&lt;/code&gt;. &lt;code&gt;&quot;metadata&quot;&lt;/code&gt; is a dict holding &lt;code&gt;&quot;source&quot;&lt;/code&gt;, the row&#x27;s value in &lt;code&gt;source_column&lt;/code&gt;, then &lt;code&gt;&quot;row&quot;&lt;/code&gt;, the row number counted from 0 as an int, then each column in &lt;code&gt;metadata_columns&lt;/code&gt; with its value as read, and nothing else. A text that holds commas sits inside quotes in the file and comes back whole. For a help-centre file whose first article is &lt;code&gt;kb-001&lt;/code&gt;, &lt;code&gt;load_csv(path, &quot;id&quot;, [&quot;title&quot;, &quot;text&quot;], [&quot;category&quot;, &quot;updated&quot;])[0]&lt;/code&gt; is &lt;code&gt;{&quot;page_content&quot;: &quot;title: Resetting a forgotten password\ntext: Choose Forgot password on the sign-in page.&quot;, &quot;metadata&quot;: {&quot;source&quot;: &quot;kb-001&quot;, &quot;row&quot;: 0, &quot;category&quot;: &quot;account&quot;, &quot;updated&quot;: &quot;2025&quot;}}&lt;/code&gt;.">
+<pre class="task-starter"><code>import csv
+
+
+def load_csv(path, source_column, content_columns, metadata_columns):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>import csv, os, tempfile
+path = os.path.join(tempfile.mkdtemp(), "help_centre.csv")
+with open(path, "w", newline="", encoding="utf-8") as f:
+    csv.writer(f).writerows([
+        ["id", "title", "text", "category", "product", "updated"],
+        ["kb-001", "Resetting a forgotten password", "Choose Forgot password on the sign-in page.", "account", "web", "2025"],
+        ["kb-002", "Changing your plan", "Open Settings, then Billing, and pick a plan.", "billing", "web", "2024"],
+    ])
+docs = load_csv(path, "id", ["title", "text"], ["category", "updated"])
+assert docs[0]["page_content"] == "title: Resetting a forgotten password\ntext: Choose Forgot password on the sign-in page.", "page_content holds a column: value line for the title and one for the text"
+assert [(d["metadata"]["source"], d["metadata"]["row"]) for d in docs] == [("kb-001", 0), ("kb-002", 1)], "metadata gives each row's id as source and its row number, counted from 0, as row"
+assert docs[0]["metadata"] == {"source": "kb-001", "row": 0, "category": "account", "updated": "2025"}, "metadata holds source, row and the metadata columns only, each value as read"
+assert docs[1]["page_content"] == "title: Changing your plan\ntext: Open Settings, then Billing, and pick a plan.", "a text with commas inside a quoted field comes back whole"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="Document transformers" data-q="Write &lt;code&gt;split_text(text, chunk_size, chunk_overlap)&lt;/code&gt;, a plain character splitter that returns a list of &lt;code&gt;(start_index, chunk)&lt;/code&gt; pairs, where &lt;code&gt;start_index&lt;/code&gt; is the chunk&#x27;s character offset in &lt;code&gt;text&lt;/code&gt;. The first chunk starts at 0. No chunk is longer than &lt;code&gt;chunk_size&lt;/code&gt; characters. Each next chunk starts &lt;code&gt;chunk_overlap&lt;/code&gt; characters before the previous one ends, so neighbours share exactly &lt;code&gt;chunk_overlap&lt;/code&gt; characters, and the last chunk is the first one that reaches the end of the text. A text no longer than &lt;code&gt;chunk_size&lt;/code&gt; comes back as one chunk starting at 0. &lt;code&gt;chunk_overlap&lt;/code&gt; is always smaller than &lt;code&gt;chunk_size&lt;/code&gt;. &lt;code&gt;split_text(&quot;abcdefghij&quot;, 4, 1)&lt;/code&gt; returns &lt;code&gt;[(0, &quot;abcd&quot;), (3, &quot;defg&quot;), (6, &quot;ghij&quot;)]&lt;/code&gt;.">
+<pre class="task-starter"><code>def split_text(text, chunk_size, chunk_overlap):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>post = "The launch slipped a week, so the camera budget is still open for review."
+assert max(len(chunk) for start, chunk in split_text(post, 20, 5)) &lt;= 20, "no chunk is longer than chunk_size characters"
+assert split_text("abcdefghij", 4, 1) == [(0, "abcd"), (3, "defg"), (6, "ghij")], "each chunk starts at its offset, chunk_overlap characters before the previous one ends"
+assert split_text(post, 20, 5)[-1][0] + len(split_text(post, 20, 5)[-1][1]) == len(post), "the last chunk ends at the last character of the text"
+assert split_text("Choose Forgot password on the sign-in page.", 500, 50) == [(0, "Choose Forgot password on the sign-in page.")], "a text shorter than chunk_size comes back as one chunk starting at 0"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t3" data-title="Text embedding" data-q="Write &lt;code&gt;normalize(vector)&lt;/code&gt;, which does to a plain list what &lt;code&gt;normalize=True&lt;/code&gt; in BedrockEmbeddings does on your machine: it returns a list holding each number of &lt;code&gt;vector&lt;/code&gt; divided by the vector&#x27;s length. The length is the square root of the vector&#x27;s dot product with itself, which is the sum of each number times itself. &lt;code&gt;math.sqrt&lt;/code&gt; returns the square root of a number once &lt;code&gt;import math&lt;/code&gt; has run. The result has length 1, so the dot product of two normalized vectors is the cosine similarity of the originals, and a vector that already has length 1 comes back with the same numbers. &lt;code&gt;normalize([3.0, 4.0])&lt;/code&gt; returns &lt;code&gt;[0.6, 0.8]&lt;/code&gt;, within rounding.">
+<pre class="task-starter"><code>import math
+
+
+def normalize(vector):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>def dot_product(a, b):
+    return sum(x * y for x, y in zip(a, b))
+unit = normalize([2.0, 6.0, 3.0])
+assert round(dot_product(unit, unit), 6) == 1.0, "the returned vector has length 1: its dot product with itself is 1.0"
+assert round(dot_product(normalize([3.0, 4.0]), normalize([12.0, 5.0])), 6) == round(56 / 65, 6), "the dot product of two normalized vectors is the cosine similarity of the originals"
+assert [round(x, 6) for x in normalize([0.6, 0.8])] == [0.6, 0.8], "a vector that already has length 1 comes back with the same numbers"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t4" data-title="Vector store" data-q="Write &lt;code&gt;search_with_score(query, records, k)&lt;/code&gt;, which ranks stored vectors the way a Chroma collection in the cosine space does. &lt;code&gt;query&lt;/code&gt; is a vector of length 1, given as a list of numbers, and &lt;code&gt;records&lt;/code&gt; is a dict from article id to a vector of length 1. Each record&#x27;s distance is 1 minus the dot product of its vector with &lt;code&gt;query&lt;/code&gt; (the dot product multiplies the numbers in matching positions and adds the results), so a record pointing the same way as the query scores 0.0. Return a list of &lt;code&gt;(id, distance)&lt;/code&gt; pairs for the &lt;code&gt;k&lt;/code&gt; closest records, exactly &lt;code&gt;k&lt;/code&gt; of them, lowest distance first. &lt;code&gt;search_with_score([1.0, 0.0], {&quot;kb-001&quot;: [0.8, 0.6], &quot;kb-004&quot;: [0.0, 1.0]}, 1)&lt;/code&gt; returns &lt;code&gt;[(&quot;kb-001&quot;, 0.2)]&lt;/code&gt;, within rounding.">
+<pre class="task-starter"><code>def search_with_score(query, records, k):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>records = {"kb-004": [0.0, 1.0], "kb-001": [0.8, 0.6], "kb-015": [1.0, 0.0]}
+assert [(i, round(d, 6)) for i, d in search_with_score([1.0, 0.0], records, 1)] == [("kb-015", 0.0)], "a record pointing the same way as the query scores 0.0"
+assert [i for i, d in search_with_score([1.0, 0.0], records, 3)] == ["kb-015", "kb-001", "kb-004"], "the closest record, with the lowest distance, comes first"
+assert len(search_with_score([1.0, 0.0], records, 2)) == 2, "returns exactly k pairs"
+assert [(i, round(d, 6)) for i, d in search_with_score([1.0, 0.0], records, 3)] == [("kb-015", 0.0), ("kb-001", 0.2), ("kb-004", 1.0)], "each distance is 1 minus the dot product, as in the cosine space"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t5" data-title="Ingest and rerun" data-q="A dict from id to text stands in for a collection. Write &lt;code&gt;rebuild(collection, ids, texts)&lt;/code&gt;, which does to &lt;code&gt;collection&lt;/code&gt; what &lt;code&gt;rebuild&lt;/code&gt; in &lt;code&gt;ingest.py&lt;/code&gt; does to a Chroma collection. First it empties &lt;code&gt;collection&lt;/code&gt;, as &lt;code&gt;reset_collection()&lt;/code&gt; does; &lt;code&gt;collection.clear()&lt;/code&gt; empties a dict in place. Then it upserts each id in &lt;code&gt;ids&lt;/code&gt; with the text at the same position in &lt;code&gt;texts&lt;/code&gt;, adding an id that is new and replacing the text of an id that exists, and it returns how many records &lt;code&gt;collection&lt;/code&gt; holds. Running it twice with the same ids gives the same count. After &lt;code&gt;rebuild(store, [&quot;post-3-0&quot;, &quot;post-3-452&quot;], old_texts)&lt;/code&gt; and then &lt;code&gt;rebuild(store, [&quot;post-3-0&quot;, &quot;post-3-360&quot;], new_texts)&lt;/code&gt;, &lt;code&gt;store&lt;/code&gt; holds two records, &lt;code&gt;post-3-0&lt;/code&gt; with its new text, and no &lt;code&gt;post-3-452&lt;/code&gt;.">
+<pre class="task-starter"><code>def rebuild(collection, ids, texts):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>store = {}
+first = rebuild(store, ["post-3-0", "post-3-452"], ["The launch slipped a week.", "The camera budget is still open."])
+again = rebuild(store, ["post-3-0", "post-3-452"], ["The launch slipped a week.", "The camera budget is still open."])
+assert [first, again] == [2, 2], "a rerun with the same ids returns the same count"
+rebuild(store, ["post-3-0", "post-3-360"], ["The launch slipped two weeks.", "The camera budget closes on Friday."])
+assert sorted(store) == ["post-3-0", "post-3-360"], "an id the new run no longer makes is gone"
+assert store["post-3-0"] == "The launch slipped two weeks.", "an id that comes back holds its new text"</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Eight retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>Name the four blocks of data connections in order, and say which phase they belong to.</summary><p>Load, split, embed and store. Together they are the indexing phase, which runs when the source changes; retrieving chunks for a question is the query phase, which runs for every question.</p></details>
+        <details class="check"><summary>Why can week 8's MiniLM vectors not be searched with a question embedded by Titan V2?</summary><p>Each embedding model places meaning in its own space, and these two do not even agree on length: MiniLM gives 384 numbers and Titan V2 gives 1,024. One model per collection, so a new model means embedding the whole collection again.</p></details>
+        <details class="check"><summary>What are the three fields of a LangChain <code>Document</code>, and what is <code>id</code> straight after <code>CSVLoader.load()</code>?</summary><p><code>page_content</code> (the text), <code>metadata</code> (a dict) and an optional <code>id</code>. Straight after loading, <code>id</code> is <code>None</code>; the vector store gives each record its id when you add it with <code>ids=</code>.</p></details>
+        <details class="check"><summary>In <code>CSVLoader</code>, what do <code>source_column</code>, <code>content_columns</code> and <code>metadata_columns</code> each do?</summary><p><code>source_column</code> puts that column's value into <code>metadata["source"]</code>. <code>content_columns</code> become <code>page_content</code>, one <code>column: value</code> line each. <code>metadata_columns</code> are copied into the metadata, as strings.</p></details>
+        <details class="check"><summary>A splitter has <code>chunk_size=500</code> and <code>chunk_overlap=50</code>. A post's second chunk has <code>start_index</code> 452. What does that tell you?</summary><p>The second chunk starts 452 characters into the post, before the first chunk ended, so up to 50 characters appear at the end of one chunk and the start of the next. Both numbers count characters, not tokens, and the <code>text: </code> prefix counts toward the 500.</p></details>
+        <details class="check"><summary>What does one full ingestion of 30 articles and 389 chunks cost on Titan V2, and how do you work it out?</summary><p>One call per text, so 419 calls and about 33,000 tokens (154,000 characters at 4.7 characters per token). At US$0.02 per million tokens that is about US$0.0007.</p></details>
+        <details class="check"><summary>Chroma returns 0.653 for <code>kb-004</code> and 0.692 for <code>kb-001</code>. Which is closer, and what would you check if these numbers looked like l2 distances?</summary><p><code>kb-004</code>, because a cosine distance is lower for a closer match. If the scores look wrong, check that the collection was created with <code>collection_configuration={"hnsw": {"space": "cosine"}}</code>; without it the space defaults to l2, and space is not among the settings Chroma lets you change later.</p></details>
+        <details class="check"><summary>You rerun <code>ingest.py</code> after changing <code>chunk_size</code> to 400. What happens with and without <code>reset_collection()</code>?</summary><p>With the reset, the collection is emptied and only the new chunks are stored. Without it, upsert replaces chunks whose ids are made again, but ids the new size no longer makes, such as <code>post-3-452</code>, stay behind and the count grows.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.langchain.com/oss/python/langchain/retrieval" target="_blank" rel="noopener">LangChain: Retrieval</a> — the five building blocks from loader to retriever.</li>
+          <li id="src-2"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html" target="_blank" rel="noopener">Amazon Bedrock: Titan Text Embeddings models</a> — input limits, output sizes, characters per token and the advice to segment documents.</li>
+          <li id="src-3"><a href="https://docs.langchain.com/oss/python/langchain/rag" target="_blank" rel="noopener">LangChain: Build a RAG agent</a> — the indexing phase and the load, split, store pipeline.</li>
+          <li id="src-4"><a href="https://2494-gen-ai-cn.github.io/training/weeks/week-08/day-4-semantic-search-and-embeddings.html" target="_blank" rel="noopener">Week 8 notes: Semantic search &amp; embedding pipelines</a> — the week-8 pipeline this page maps onto LangChain's blocks.</li>
+          <li id="src-5"><a href="https://docs.langchain.com/oss/python/langchain/knowledge-base" target="_blank" rel="noopener">LangChain: Build a semantic search engine (knowledge base)</a> — the Document shape, start_index and what a score means.</li>
+          <li id="src-6"><a href="https://docs.langchain.com/oss/python/integrations/document_loaders" target="_blank" rel="noopener">LangChain: Document loaders</a> — BaseLoader, load() and lazy_load(), and the loader index.</li>
+          <li id="src-7"><a href="https://pypi.org/project/langchain-community/" target="_blank" rel="noopener">langchain-community on PyPI</a> — the package CSVLoader lives in, and the pinned 0.4.2 release.</li>
+          <li id="src-8"><a href="https://docs.python.org/3.12/library/csv.html" target="_blank" rel="noopener">Python 3.12: csv</a> — DictReader, newline='' and how fields are quoted.</li>
+          <li id="src-9"><a href="https://github.com/langchain-ai/langchain-community/issues/674" target="_blank" rel="noopener">Sunsetting langchain-community (issue #674)</a> — why the package is sunset and where integrations go.</li>
+          <li id="src-10"><a href="https://docs.langchain.com/oss/python/integrations/splitters" target="_blank" rel="noopener">LangChain: Text splitters</a> — why documents are split, and which splitter to start with.</li>
+          <li id="src-11"><a href="https://docs.langchain.com/oss/python/integrations/splitters/recursive_text_splitter" target="_blank" rel="noopener">LangChain: Recursive text splitter</a> — separators, chunk size in characters and overlap.</li>
+          <li id="src-12"><a href="https://pypi.org/project/langchain-text-splitters/" target="_blank" rel="noopener">langchain-text-splitters on PyPI</a> — the splitter package pinned for this week.</li>
+          <li id="src-13"><a href="https://docs.langchain.com/oss/python/integrations/text_embedding" target="_blank" rel="noopener">LangChain: Embedding models</a> — embed_query against embed_documents.</li>
+          <li id="src-14"><a href="https://docs.langchain.com/oss/python/integrations/text_embedding/bedrock" target="_blank" rel="noopener">LangChain: Bedrock embeddings</a> — BedrockEmbeddings from langchain_aws.</li>
+          <li id="src-15"><a href="https://reference.langchain.com/python/langchain-aws/embeddings/bedrock/BedrockEmbeddings" target="_blank" rel="noopener">LangChain reference: BedrockEmbeddings</a> — the class and its model_id, region_name and normalize arguments.</li>
+          <li id="src-16"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html" target="_blank" rel="noopener">Amazon Bedrock: Titan Embeddings request and response</a> — inputText, dimensions, normalize and the token count returned.</li>
+          <li id="src-17"><a href="https://aws.amazon.com/bedrock/pricing/" target="_blank" rel="noopener">Amazon Bedrock pricing</a> — on-demand prices per model.</li>
+          <li id="src-18"><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json" target="_blank" rel="noopener">AWS price list: AmazonBedrock us-east-1</a> — the machine-readable Titan V2 price used for the cost sums.</li>
+          <li id="src-19"><a href="https://docs.aws.amazon.com/general/latest/gr/bedrock.html" target="_blank" rel="noopener">AWS General Reference: Amazon Bedrock endpoints and quotas</a> — the default requests and tokens per minute for Titan V2.</li>
+          <li id="src-20"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas.html" target="_blank" rel="noopener">Amazon Bedrock: Quotas</a> — why an account's applied quota can be lower than the default.</li>
+          <li id="src-21"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html" target="_blank" rel="noopener">Amazon Bedrock: Request access to models</a> — why Amazon's own models need no Marketplace subscription.</li>
+          <li id="src-22"><a href="https://docs.langchain.com/oss/python/integrations/vectorstores" target="_blank" rel="noopener">LangChain: Vector stores</a> — the standard add, delete and search interface.</li>
+          <li id="src-23"><a href="https://docs.langchain.com/oss/python/integrations/vectorstores/chroma" target="_blank" rel="noopener">LangChain: Chroma</a> — persist_directory and add_documents with ids.</li>
+          <li id="src-24"><a href="https://docs.trychroma.com/docs/collections/configure" target="_blank" rel="noopener">Chroma: Configure</a> — the cosine space, the l2 default and the distance formula.</li>
+          <li id="src-25"><a href="https://reference.langchain.com/python/langchain-chroma/vectorstores/Chroma" target="_blank" rel="noopener">LangChain reference: Chroma</a> — the Chroma class and similarity_search_with_score.</li>
+          <li id="src-26"><a href="https://docs.trychroma.com/docs/collections/update-data" target="_blank" rel="noopener">Chroma: Update data</a> — upsert creates new ids and updates existing ones.</li>
+          <li id="src-27"><a href="https://reference.langchain.com/python/langchain-chroma/vectorstores/Chroma/get" target="_blank" rel="noopener">LangChain reference: Chroma.get</a> — the include list, its default, and ids always returned.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 10 Day 1</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 1 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Explain the indexing phase as load, split, embed and store, and why ingestion runs apart from answering questions</li>
+      <li>Load CSV rows into LangChain Documents with CSVLoader and choose the content, source and metadata columns</li>
+      <li>Split long documents with RecursiveCharacterTextSplitter and explain chunk size, overlap and start_index</li>
+      <li>Embed text with Titan V2 through BedrockEmbeddings, keep one model per collection and work out what an ingestion costs</li>
+      <li>Store and search chunks in a cosine Chroma collection with stable ids, read its distances, and rebuild it without doubling it</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 2 — Retrievers & the first chains →", href: "day-2-retrievers-and-first-chains.html" };
+window.DIAGRAM = {
+  title: "Day 1 · from two CSV files to two collections",
+  width: 500, height: 420,
+  nodes: [
+    { id:"blocks", step:0, kind:"example", x:14, y:14, w:472, h:50, label:"DATA CONNECTIONS\n  load · split · embed · store  (retrieve: Tuesday)", detail:"The indexing phase runs when the source changes; the query phase runs for every question. Week 8's vectors cannot be reused: MiniLM wrote 384 numbers, Titan V2 writes 1,024." },
+    { id:"load", step:1, x:24, y:88, w:200, h:56, label:"Document loader\n  CSVLoader · 30 + 200 rows\n  page_content · metadata", detail:"source_column becomes metadata['source']; content_columns become 'column: value' lines; metadata_columns are copied as strings. id is None until stored." },
+    { id:"split", step:2, x:276, y:88, w:200, h:56, label:"Text splitter\n  500 chars · overlap 50\n  start_index", detail:"200 posts become 389 chunks of 48 to 500 characters. Articles stay whole: the longest is 255 characters. Ids like post-3-452." },
+    { id:"embed", step:3, x:24, y:176, w:200, h:56, label:"BedrockEmbeddings\n  Titan V2 · 1,024 numbers\n  length 1.0", detail:"embed_query for one text, embed_documents for a list; one call per text. US$0.02 per million tokens. One model per collection." },
+    { id:"store", step:4, x:276, y:176, w:200, h:56, label:"Chroma collection\n  cosine · ids\n  lower is closer", detail:"collection_configuration={'hnsw': {'space': 'cosine'}} at creation; the default is l2. 'I forgot my password' finds kb-001 at 0.435." },
+    { id:"ingest", step:5, x:24, y:268, w:452, h:56, label:"ingest.py\n  reset_collection · add_documents(ids=...)\n  help_centre 30 · forum 389 · about a minute", detail:"419 Titan calls, about 33,000 tokens, about US$0.0007. A rerun prints the same counts: the reset empties each collection, and stable ids alone would also stop doubling." },
+    { id:"check", step:6, x:24, y:356, w:452, h:44, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:2, from:"load", to:"split", label:"Documents" },
+    { id:"e2", step:3, from:"split", to:"embed", label:"chunks" },
+    { id:"e3", step:4, from:"embed", to:"store", label:"vectors" },
+    { id:"e4", step:5, from:"store", to:"ingest", label:"rebuild" },
+    { id:"e5", step:5, from:"load", to:"ingest", dir:"-" },
+    { id:"e6", step:6, from:"ingest", to:"check", dir:"-" }
+  ],
+  captions: [
+    "Data connections: load, split, embed and store make the indexing phase, run once per change of the source. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "A loader turns each CSV row into a Document: page_content for the text, metadata for filtering and citing.",
+    "The splitter cuts long posts into chunks of at most 500 characters, sharing up to 50 at each boundary.",
+    "Titan V2 turns each text into 1,024 numbers of length 1, one paid call per text.",
+    "Chroma keeps each vector with its text, metadata and id, and ranks by cosine distance: lower is closer.",
+    "ingest.py runs the four blocks in one go; a rerun empties and refills each collection, so it prints 30 and 389 again.",
+    "You can now explain how two CSV files become two searchable collections, and what each step costs."
+  ]
+};
+window.QUIZ = {
+  id: "w09-d4",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "A Chroma collection was created with cosine distance. What does similarity_search_with_score return beside each document?",
+      options: ["A similarity, where higher is closer", "A cosine distance, where lower is closer", "The number of words the question and the document share", "The number of tokens Titan billed for the document"], answer: 1,
+      explain: "It is a distance, 1 minus the cosine similarity, so 0.435 is a closer match than 0.884." },
+    { type: "tf", stem: "chunk_size=500 in RecursiveCharacterTextSplitter means each chunk holds at most 500 tokens.", answer: false,
+      explain: "The size counts characters through the length function. 500 characters is about 106 tokens at 4.7 characters per token, and the 'text: ' prefix counts toward it." },
+    { type: "mcq", stem: "Which are true of a help-centre Document straight after CSVLoader(..., source_column=\"id\", content_columns=[\"title\", \"text\"]).load()? Select all that apply.",
+      options: ["page_content holds a 'title: ...' line and a 'text: ...' line", "metadata['source'] is the article id, such as kb-001", "Document.id is already kb-001", "metadata['row'] counts rows from 0"], answer: [0, 1, 3],
+      explain: "The content columns become 'column: value' lines, the source column fills metadata['source'], and row is the row number from 0. The id stays None until the store gives one." },
+    { type: "match", stem: "Match each name to what it does.",
+      pairs: [
+        { l: "CSVLoader", r: "turns each CSV row into a Document" },
+        { l: "RecursiveCharacterTextSplitter", r: "cuts long documents at blank lines, then line breaks, then spaces" },
+        { l: "BedrockEmbeddings", r: "turns a text into Titan V2's 1,024 numbers" },
+        { l: "reset_collection", r: "deletes the collection and recreates it empty, keeping its settings" }
+      ],
+      explain: "Loader, transformer, embedding model and vector store: the four blocks of data connections, in that order." },
+    { type: "scq", stem: "You run ingest.py a second time with the same files and settings. What does it print for the two collections?",
+      options: ["help_centre 60 and forum 778, because every record is added again", "help_centre 30 and forum 389, because each collection is emptied and refilled with the same ids", "help_centre 0 and forum 0, because the reset leaves them empty", "An error, because the ids already exist"], answer: 1,
+      explain: "reset_collection empties each collection and add_documents refills it with the same ids, so the counts stay 30 and 389. Stable ids alone would also stop doubling, because upsert replaces a record by id." },
+    { type: "open", stem: "In two or three sentences: Titan V2 accepts 8,192 tokens. Why split the forum posts before embedding them anyway?",
+      hint: "One vector per text; what happens to a post about two subjects?",
+      model: "One vector stands for the whole text it came from, so a long post about several subjects gets a vector between them and matches a focused question only weakly. Splitting into chunks of at most 500 characters gives each passage its own vector, which AWS itself recommends for retrieval. Overlap keeps a sentence cut at a boundary whole in one of the chunks." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w01d4">
+<title>W1·D4 — Python data types | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Python data types: the idioms, trade-offs and pitfalls behind each built-in type</h1>
+        <div class="meta">
+          <span><b>Week 1</b> · Day 4</span>
+          <span>Thu Oct 15, 2026</span>
+          <span>Agile for developers, Git &amp; Python fundamentals</span>
+          <span><b>~42 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-10-14 · python 3.15</span>
+        </div>
+        <p class="summary">This page assumes only Wednesday's lesson: Python's indented blocks, variables as names bound
+        to objects, the operators including <code>is</code>, PEP 8 names, and <code>input()</code> and <code>print()</code>
+        with f-string formats, applied to a ticket-desk script whose ticket is still a handful of flat variables. Anything
+        it borrows from a later day gets a one-line explanation where it appears. It works through Python's built-in types in the order a ticket record needs them: strings, casting and
+        truthiness for typed text; lists, tuples, <code>range</code> and sets for a queue; <code>bytes</code>,
+        <code>None</code> and dicts for the record; then numbers, <code>datetime</code> and the namespaces that hold every
+        name. Each section gives a runnable example with its output, the trade-off, how the idiom looks in someone else's
+        code, and a spoken answer for an interview. Afterwards you can explain aliasing, why <code>.sort()</code> returns
+        <code>None</code>, why <code>0.1 + 0.2</code> is not <code>0.3</code>, and what a second
+        <code>import datetime</code> does to a file.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Text</div>
+        <h2>Strings: immutable text and the methods that clean it</h2>
+        <p>Text typed at a prompt arrives with stray spaces and capitals in it. Before a program compares a priority or
+        stores a title, it cleans the text, and every tool for that is a string method or a slice. In the ticket-desk code
+        that grows through this week, the typed title and priority are normalised once, straight after they are read, so
+        every later line sees clean text.</p>
+        <p>A method is a function that belongs to a value and is called with a dot after it: <code>title.strip()</code>
+        calls the <code>strip</code> method of the string in <code>title</code>. This page uses methods on every type it
+        covers, and Friday's page shows how to write your own.</p>
+        <h3>Immutable strings and the methods that return new ones</h3>
+        <p>Unicode is the standard that gives every character a number, called a code point, and a Python
+        <code>str</code> is a sequence of those code points. It is also immutable: once a string exists, nothing can change
+        its characters. Methods such as
+        <code>strip()</code>, <code>lower()</code> and <code>replace()</code> build and return a new string, and the original
+        stays exactly as it was.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>That answers the most common opening
+        question about strings: <code>s.upper()</code> on a line of its own changes nothing, because it makes an upper-case
+        copy and nobody keeps it. To keep the result you bind it to a name, often the same one, as in
+        <code>title = title.strip()</code>.</p>
+<pre data-run="python"><code>title = "  Login page returns 500  "
+clean = title.strip()
+print(len(title), len(clean))
+print(clean.replace("500", "error"))
+print(clean)
+print(clean.startswith(("Login", "Signup")), "page" in clean)
+print("a  b".split(), "a  b".split(" "))</code></pre>
+        <p>The first line prints <code>26 22</code>: <code>strip()</code> removed the two spaces at each end and left the
+        spaces between words alone. The second prints <code>Login page returns error</code>, and the third still prints
+        <code>Login page returns 500</code>, because <code>replace()</code> returned a copy.</p>
+        <p>That is also the difference
+        between <code>s.strip()</code> and <code>s.replace(" ", "")</code>: the first trims the ends, the second deletes
+        every space, including the ones that separate words.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <p>The fourth line
+        prints <code>True True</code>. <code>startswith()</code> accepts a tuple of prefixes and is true if any of them
+        matches,<sup class="cite"><a href="#src-2">2</a></sup> and <code>in</code> on two strings tests for a substring.<sup class="cite"><a href="#src-3">3</a></sup>
+        The last line prints <code>['a', 'b'] ['a', '', 'b']</code>. With no argument, <code>split()</code> splits on runs of
+        whitespace and throws away empty strings; <code>split(" ")</code> splits on each single space and keeps the empty
+        string between two adjacent ones.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <p>You recognise this idiom in other people's code as a chain on user input, such as
+        <code>name.strip().lower()</code>. Chaining works because each method returns a string the next method can be called
+        on.</p>
+        <div class="ix-predict" data-q="priority holds &quot;  High &quot; as typed. What does priority.strip().lower() == &quot;high&quot; print, and what is priority afterwards?" data-a="It prints True: strip() removes the outer spaces and lower() the capital. priority itself is still &quot;  High &quot;, because neither method changed it; assign the result back to keep it."></div>
+        <h3>Slicing and negative indexes</h3>
+        <p>Slicing is how you truncate, take the end of, or reverse a string without calling a method, and it is the
+        question an interviewer usually asks next. A slice <code>s[start:stop:step]</code> includes <code>start</code> and
+        excludes <code>stop</code>, and a negative index counts from the end, so <code>s[-1]</code> is the last
+        character.<sup class="cite"><a href="#src-3">3</a></sup> A slice never raises <code>IndexError</code>: asking for
+        more than exists returns what there is, while a single index past the end does
+        raise.<sup class="cite"><a href="#src-4">4</a></sup></p>
+<pre data-run="python"><code>clean = "Login page returns 500"
+print(clean[:40])
+print(clean[-3:], clean[-1])
+print(clean[::-1][:3])
+print("abc"[:40])</code></pre>
+        <p>This prints <code>Login page returns 500</code>, then <code>500 0</code>, then <code>005</code>, then
+        <code>abc</code>. The title is shorter than 40 characters, so <code>clean[:40]</code> is the whole title, which is
+        exactly why the slice is safe for display code. A step of <code>-1</code> walks the string backwards, so
+        <code>[::-1]</code> is the standard one-expression reversal.</p>
+        <p>The pattern that turns up in real code is
+        <code>text[:40] + "..."</code> to truncate a long value for a table or a log line. Its limit is that it adds the dots
+        even when nothing was cut, so careful code checks <code>len(text)</code> first.</p>
+        <h3>Building a long string: join and f-strings</h3>
+        <p>Because strings are immutable, <code>s += part</code> cannot extend <code>s</code> in place. It creates a new string
+        holding all the old text plus the new part, so building a large string one piece at a time can copy the text over
+        and over. The standard way is to collect the pieces in a list and call <code>"".join(parts)</code> once, with
+        whatever separator you need in the quotes.<sup class="cite"><a href="#src-1">1</a></sup> Reviewers flag
+        <code>+=</code> on a string inside a loop for exactly this reason (loops arrive on Friday).</p>
+<pre data-run="python"><code>line = " ".join(["#101", "Login page returns 500", "[high]"])
+hours_open = 4.5
+print(line)
+print(f"{line} {hours_open:.2f}h")</code></pre>
+        <p>The output is <code>#101 Login page returns 500 [high]</code>, then the same line followed by
+        <code>4.50h</code>. An f-string evaluates the expressions in its braces at runtime, and the part after the colon is a
+        format spec, so <code>:.2f</code> shows two decimal places.<sup class="cite"><a href="#src-5">5</a></sup> For a
+        handful of values an f-string is the readable choice; for many pieces gathered over time, <code>join</code> is.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A string method returns a new string and leaves the original unchanged.</li>
+          <li>Bind the result to a name, often the same one, to keep it.</li>
+          <li>A slice never raises IndexError, but a single index past the end does.</li>
+          <li>Collect pieces in a list and join them once instead of using += in a loop.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Python strings are immutable. A method like upper or strip gives me back a new string and leaves the original
+          alone, so if I don't assign the result, nothing changes.</p>
+          <p>strip only trims whitespace at the two ends, while replacing every space with nothing also removes the spaces
+          between words. For a large string I collect the parts in a list and join them once, because repeated plus-equals
+          can copy the whole text each time.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Conversion</div>
+        <h2>Casting and truthiness</h2>
+        <p>Casting turns a value of one type into another, and truthiness is the cast Python performs on its own whenever a
+        value sits in a condition. Both cause bugs that survive a quick read: the code looks
+        right and runs without an error.</p>
+        <h3>Casting with int(), float() and str()</h3>
+        <p><code>input()</code> always returns a <code>str</code>, so a number typed at the prompt is text until you cast
+        it.<sup class="cite"><a href="#src-6">6</a></sup> <code>int()</code> given a float truncates toward zero, so
+        <code>int(3.9)</code> is 3 and <code>int(-3.9)</code> is -3; it never rounds, and <code>round()</code> is the call
+        for rounding.<sup class="cite"><a href="#src-7">7</a></sup> Given text, <code>int()</code> needs an integer literal:
+        <code>int("3.5")</code> raises <code>ValueError</code>, while <code>int(float("3.5"))</code> works, and an optional
+        second argument sets the base, so <code>int("ff", 16)</code> is 255.<sup class="cite"><a href="#src-7">7</a></sup>
+        <code>float()</code> accepts strings such as <code>"nan"</code> and <code>"inf"</code>, so a cast that succeeds does
+        not promise a finite number.<sup class="cite"><a href="#src-8">8</a></sup></p>
+<pre data-run="python"><code>typed = " 42 "
+ticket_id = int(typed)
+print(ticket_id + 1)
+print(int(3.9), int(-3.9), round(3.9))
+print(int(float("3.5")), int("ff", 16))
+print(float("inf"), float("nan"))
+print(str(ticket_id) + " is open", repr("42"))
+int("3.5")</code></pre>
+        <p>The output is <code>43</code>, then <code>3 -3 4</code>, <code>3 255</code>, <code>inf nan</code> and
+        <code>42 is open '42'</code>. And the last line stops the script with <code>ValueError</code>. The first line shows
+        that <code>int()</code> tolerates the spaces around a number.</p>
+        <p><code>str()</code> gives the readable form of an object
+        and <code>repr()</code> the unambiguous one,<sup class="cite"><a href="#src-9">9</a></sup> which is why
+        <code>repr("42")</code> keeps the quotes: in a log line that is how you tell the text <code>'42'</code> from the
+        number <code>42</code>.</p>
+        <p>You recognise casting in real code as <code>age = int(input("Age: "))</code>, or
+        <code>float(row["price"])</code> applied to text read from a file. The trade-off to name is truncation: if the
+        requirement says "round to the nearest hour", <code>int()</code> is quietly wrong for every value with a fraction of
+        .5 or more.</p>
+        <h3>Checking text before you cast</h3>
+        <p>The follow-up question is how to convert user input safely. A common first answer is to test the text with
+        <code>str.isdigit()</code>, and it is not an exact match for what <code>int()</code> accepts. It rejects a sign and
+        surrounding whitespace, both of which <code>int()</code> accepts, and it accepts characters such as the superscript
+        <code>"²"</code>, which <code>int()</code> rejects.<sup class="cite"><a href="#src-10">10</a></sup>
+        <code>str.isdecimal()</code> is the closer match.<sup class="cite"><a href="#src-11">11</a></sup></p>
+<pre data-run="python"><code>print(" 42 ".isdigit(), "-7".isdecimal(), "42".isdecimal())
+print("²".isdigit())
+int("²")</code></pre>
+        <p>The first line prints <code>False False True</code>, even though <code>int(" 42 ")</code> and
+        <code>int("-7")</code> both succeed. The second prints <code>True</code>, and the third raises
+        <code>ValueError</code>. The reliable test is to attempt the cast and catch <code>ValueError</code> with
+        <code>try</code> and <code>except</code>:<sup class="cite"><a href="#src-7">7</a></sup> <code>try</code> runs a
+        block, and an <code>except ValueError</code> block below it runs instead of stopping the program if that error is
+        raised. A later lesson on error handling covers both properly.</p>
+        <h3>Truthiness and the bool type</h3>
+        <p>Every object has a truth value. <code>None</code>, <code>False</code>, zero of any numeric type and empty
+        sequences and collections are false; an object is also false when it defines <code>__bool__</code> returning
+        <code>False</code> or <code>__len__</code> returning 0; everything else is
+        true.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <p>(<code>__bool__</code> and <code>__len__</code> are special
+        methods a class can define to answer "am I true?" and "how long am I?"; classes arrive on Friday.) So
+        <code>bool("False")</code> and <code>bool("0")</code> are both <code>True</code>: they are non-empty strings, and
+        <code>bool()</code> does not read the words. As Wednesday's page noted, <code>bool</code> is a subclass of
+        <code>int</code>, a specialised kind of integer, which makes <code>True == 1</code> true and
+        <code>sum([True, False, True])</code> equal to 2.<sup class="cite"><a href="#src-13">13</a></sup></p>
+<pre data-run="python"><code>print(bool("False"), bool(""), bool(0), bool([]), bool(None))
+print(True + True, sum([True, False, True]), isinstance(True, int))
+print(2 == True, bool(2))</code></pre>
+        <p>The lines print <code>True False False False False</code>, then <code>2 2 True</code>, then
+        <code>False True</code>. The last line is why <code>if x == True</code> is poor style: 2 is truthy, yet it is not
+        equal to <code>True</code>, because <code>True</code> equals 1. PEP 8 advises against comparing boolean values to
+        <code>True</code> or <code>False</code> with <code>==</code>;<sup class="cite"><a href="#src-14">14</a></sup> write
+        <code>if x:</code>. You recognise truthiness on sight as <code>if not queue:</code> guarding an empty list. Its limit
+        is that it treats <code>0</code>, <code>0.0</code> and <code>""</code> the same as
+        <code>None</code>,<sup class="cite"><a href="#src-12">12</a></sup> so a legitimate zero can look like a missing
+        value.</p>
+        <div class="ix-spot" data-snippet="hours_logged = 0&#10;label = hours_logged or &quot;not logged&quot;&#10;print(label)" data-q="The engineer did log zero hours. What does this print, and why is it wrong?" data-a="It prints not logged. 0 is falsy, so or skips it and returns the second operand. When zero is a real value, test for the missing case explicitly with hours_logged is None."></div>
+        <h3>and and or hand back an operand</h3>
+        <p>Wednesday's operators lesson introduced this rule, and truthiness is what drives it. <code>and</code> and
+        <code>or</code> return one of their operands rather than a <code>bool</code>, and they stop
+        evaluating as soon as the result is known.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <ul>
+          <li><code>a and b</code> returns <code>a</code> if it is falsy and otherwise <code>b</code>;</li>
+          <li><code>a or b</code> returns <code>a</code> if it is truthy and otherwise <code>b</code>.</li>
+        </ul>
+<pre data-run="python"><code>is_open = True
+title = "Login page returns 500"
+print(is_open and title)
+print("" or "anonymous")
+print(0 or None)</code></pre>
+        <p>This prints <code>Login page returns 500</code>, then <code>anonymous</code>, then <code>None</code>. The first
+        result surprises people who expect <code>True</code>: <code>is_open</code> was truthy, so <code>and</code> returned
+        the second operand, the title itself. The second line is the defaulting idiom you will see as
+        <code>value = name or "anonymous"</code>, and the spot-the-bug above is its limit.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The int function truncates toward zero and never rounds.</li>
+          <li>Attempt the cast and catch ValueError instead of testing the text first.</li>
+          <li>Every object has a truth value, and a legitimate zero can look like a missing value.</li>
+          <li>The and and or operators return one of their operands, not a bool.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>int of 4.7 truncates toward zero and gives 4. int of the string "42" parses it and gives 42. int of the
+          string "4.7" raises a ValueError, because that text isn't an integer literal; I'd go through float first, or
+          round if rounding is what's wanted.</p>
+          <p>The falsy values are None, False, zero of any numeric type, and empty strings and containers. Everything
+          else is truthy, including the string "False". bool is a subclass of int, so True plus True is 2, and that's why
+          comparing to True with double equals is poor style: 2 is truthy but isn't equal to True.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Sequences</div>
+        <h2>Lists, tuples and range</h2>
+        <p>The three ordered sequence types look alike on the page and behave differently once you change, copy or sort
+        them. In the ticket-desk code, a queue of tickets becomes a list whose items are <code>(rank, ticket_id, title)</code>
+        tuples, and the examples below use that shape.</p>
+        <h3>Lists: in-place methods, sorted() and aliasing</h3>
+        <p>A list is a mutable sequence.</p>
+        <ul>
+          <li><code>append</code>,</li>
+          <li><code>extend</code>,</li>
+          <li><code>insert</code>,</li>
+          <li><code>remove</code>,</li>
+          <li><code>pop</code>,</li>
+          <li><code>sort</code> and</li>
+          <li><code>reverse</code> change the list in place, and the ones that change its
+        order or size return <code>None</code>, except <code>pop</code>, which returns the item it
+        removed.<sup class="cite"><a href="#src-16">16</a></sup></li>
+        </ul>
+        <ul>
+          <li><code>append(x)</code> adds one item at the end,</li>
+          <li><code>extend(items)</code> adds each item of another sequence, and</li>
+          <li><code>insert(i, x)</code> puts one item at a position.</li>
+        </ul>
+        <p>A negative index counts from the end and a slice returns a new
+        list.<sup class="cite"><a href="#src-3">3</a></sup></p>
+<pre data-run="python"><code>queue = []
+queue.append((2, 103, "Wi-Fi drops"))
+queue.append((1, 101, "Login page returns 500"))
+queue.append((2, 102, "Printer jams"))
+print(queue[-1])
+print(queue[1:])
+print(sorted(queue))
+print(queue.sort())</code></pre>
+        <p><code>queue[-1]</code> prints <code>(2, 102, 'Printer jams')</code> and <code>queue[1:]</code> prints the last two
+        tuples in a new list. <code>sorted(queue)</code> returns a new list starting with the rank 1 ticket, followed by
+        ticket 102 and then 103: tuples compare element by element, so a list of tuples sorts by rank first and by id when
+        ranks tie.<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <p>The last line prints <code>None</code>. <code>sort()</code>
+        did sort <code>queue</code>, in place, and returned nothing, which is why <code>queue = queue.sort()</code> is a bug
+        that replaces your list with <code>None</code>. Both sorts are stable, so items that compare equal keep their
+        original order.<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <p>Sorting by something other than tuple order needs a
+        key function, a small function that tells the sort which value to compare for each item; Friday's
+        <code>lambda</code> supplies one.</p>
+        <p>Assignment never copies. <code>backup = queue</code> binds a second name to the same list object, so a change
+        through either name shows through both; <code>queue.copy()</code> makes a new
+        list.<sup class="cite"><a href="#src-18">18</a></sup></p>
+<pre data-run="python" data-continues><code>backup = queue
+backup.append((9, 999, "oops"))
+print(len(queue), backup is queue)
+safe = queue.copy()
+safe.append((8, 888, "late"))
+print(len(queue), len(safe))</code></pre>
+        <p>This prints <code>4 True</code>, then <code>4 5</code>. The trade-off of a list is at its front.
+        <code>pop(0)</code> and <code>insert(0, x)</code> shift every other element, so they cost O(n), which makes a list a
+        poor queue for large data. O(n), read "order n", is shorthand for work that grows in step with the number of
+        items n: twice the list, roughly twice the time. O(1) means a fixed cost whatever the size, and
+        <code>collections.deque</code> adds and removes at both ends in
+        O(1).<sup class="cite"><a href="#src-19">19</a></sup><sup class="cite"><a href="#src-20">20</a></sup></p>
+        <h3>Shallow and deep copies</h3>
+        <p>The next question after aliasing is what <code>copy()</code> actually copies. It copies the outer list only, so
+        any lists inside it are still shared. <code>copy.deepcopy</code> copies nested objects at every level, the lists
+        inside the lists included.<sup class="cite"><a href="#src-21">21</a></sup> A related trap is <code>[x] * n</code>, which repeats
+        references to the same object, so mutable elements end up shared.<sup class="cite"><a href="#src-3">3</a></sup></p>
+<pre data-run="python"><code>rows = [[0] * 3] * 3
+rows[0][0] = 1
+print(rows)
+import copy
+nested = [[1, 2], [3]]
+shallow = nested.copy()
+deep = copy.deepcopy(nested)
+nested[0].append(99)
+print(shallow[0], deep[0])</code></pre>
+        <p>The first print shows <code>[[1, 0, 0], [1, 0, 0], [1, 0, 0]]</code>: one assignment changed all three rows,
+        because they are one list. The second prints <code>[1, 2, 99] [1, 2]</code>. When you see
+        <code>rows = [[0] * 3] * 3</code> in a review, it is almost always three aliases of one row by accident.</p>
+        <h3>Tuples: fixed records that sort and hash</h3>
+        <p>A tuple is an immutable sequence, used for a fixed record whose positions mean something, where a list holds a
+        varying number of similar things. The comma makes the tuple, not the parentheses: <code>(1)</code> is the integer 1,
+        <code>(1,)</code> is a one-element tuple, and <code>()</code> is the empty
+        tuple.<sup class="cite"><a href="#src-22">22</a></sup> Tuples compare lexicographically, the way a dictionary
+        orders words: the first elements decide, and only a tie moves on to the second, so <code>(1, 9) &lt; (2,
+        0)</code>.<sup class="cite"><a href="#src-17">17</a></sup> They support <code>count()</code> and
+        <code>index()</code> and have no method that changes them.<sup class="cite"><a href="#src-23">23</a></sup></p>
+<pre data-run="python"><code>print(type((1)), type((1,)))
+print((1, 9) &lt; (2, 0))
+rank, tid, text = (1, 101, "Login page returns 500")
+first, *rest = (1, 101, "Login page returns 500")
+print(tid, first, rest)
+pair = (1, [2])
+pair[1].append(3)
+print(pair)
+hash(pair)</code></pre>
+        <p>This prints <code>&lt;class 'int'&gt; &lt;class 'tuple'&gt;</code>, then <code>True</code>, then
+        <code>101 1 [101, 'Login page returns 500']</code>. Unpacking needs as many targets as items unless a starred target
+        absorbs the rest.<sup class="cite"><a href="#src-22">22</a></sup></p>
+        <p>The tuple <code>pair</code> prints as
+        <code>(1, [2, 3])</code>: a tuple is immutable only at its own level, so a list inside it can still change. That is
+        also why the last line raises <code>TypeError</code>. <code>hash()</code> computes a hash, a number derived from
+        the value, and an object is hashable when that number stays fixed for the object's whole life; sets and dicts use
+        it to find things fast, as the next two sections show.<sup class="cite"><a href="#src-24">24</a></sup></p>
+        <p>A tuple is hashable, and so usable as a dict key, only if
+        every element is hashable.<sup class="cite"><a href="#src-24">24</a></sup> In real code you recognise tuples by
+        unpacking such as <code>rank, tid, text = row</code>, or a trailing comma such as <code>SIZE = (640,)</code>.</p>
+        <h3>range: integers computed on demand</h3>
+        <p><code>range(start, stop, step)</code> excludes <code>stop</code>, and a negative step counts
+        down.<sup class="cite"><a href="#src-25">25</a></sup> A <code>range</code> is not a list. It is an
+        immutable sequence that stores only start, stop and step and computes items on demand. So <code>len()</code>,
+        indexing and <code>in</code> work without building the values, and a range of a billion numbers takes the same
+        small memory as a range of three.<sup class="cite"><a href="#src-26">26</a></sup></p>
+<pre data-run="python"><code>r = range(1, 4)
+print(r, list(r), len(r), r[-1], 3 in r)
+print(list(range(10, 0, -1)))
+print(list(range(0, 10, 3)))
+range(0.5, 3)</code></pre>
+        <p>The first line prints <code>range(1, 4) [1, 2, 3] 3 3 True</code>; <code>list()</code> is how you materialise
+        the values. The next two print ten down to one, then <code>[0, 3, 6, 9]</code>. The limit is that a range holds
+        integers only, so <code>range(0.5, 3)</code> raises <code>TypeError</code>,<sup class="cite"><a href="#src-25">25</a></sup>
+        and a step of 0 raises <code>ValueError</code>.<sup class="cite"><a href="#src-26">26</a></sup> You will see it as
+        <code>list(range(1, 4))</code>, or as <code>range(len(items))</code> to get positions.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Assignment never copies; copy is shallow and deepcopy copies nested objects.</li>
+          <li>The sort method sorts in place and returns None, while sorted returns a new list.</li>
+          <li>A tuple is immutable at its own level and hashable only if every element is.</li>
+          <li>A range stores only start, stop and step and computes items on demand.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>b equals a doesn't copy a list; it gives the same list a second name, so appending through b shows up in a.
+          For an independent copy I call copy, and if the list holds other lists I use deepcopy, because copy is
+          shallow.</p>
+          <p>a dot sort sorts the list in place and returns None. sorted of a returns a new sorted list and leaves a alone.
+          Writing a equals a dot sort is a classic bug, because it throws the list away.</p>
+          <p>A list is mutable and holds a varying number of similar things. A tuple is immutable, is a fixed record, and
+          can be a dict key as long as everything inside it is hashable.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Sets &amp; bytes</div>
+        <h2>Sets and binary types</h2>
+        <p>Sets and bytes have little in common, except that people reach for a list or a string when a set or bytes fits better.
+        A set answers "have I seen this before?" quickly, and <code>bytes</code> is the form text takes the moment it
+        leaves your program for a file, a network connection or a web server's reply.</p>
+        <h3>Sets: distinct, hashable, fast to search</h3>
+        <p>A set is an unordered collection of distinct hashable objects, built for fast membership testing. It locates an
+        element by its hash value, while <code>x in some_list</code> compares <code>x</code> against the items one by
+        one.<sup class="cite"><a href="#src-27">27</a></sup> That is why <code>in</code> on a set is faster
+        than on a list.</p>
+        <p><code>add</code> ignores an element that is already present; <code>remove</code> raises
+        <code>KeyError</code> for a missing element and <code>discard</code> does not. Values that compare equal, such as
+        <code>1</code> and <code>1.0</code>, count as one element, and because <code>{}</code> already means an empty dict, an
+        empty set is written <code>set()</code>.<sup class="cite"><a href="#src-28">28</a></sup></p>
+<pre data-run="python"><code>reporters = {"dana", "lee", "dana"}
+reporters.add("lee")
+print(len(reporters), "dana" in reporters)
+print(type({}), type(set()), {1, 1.0})
+reporters.discard("zed")
+reporters.remove("zed")</code></pre>
+        <p>The first print shows <code>2 True</code>: the literal listed <code>"dana"</code> twice and the set kept one, and
+        adding <code>"lee"</code> again changed nothing. The second shows <code>&lt;class 'dict'&gt; &lt;class 'set'&gt;
+        {1}</code>. <code>discard</code> on a missing name passes quietly, and the last line raises
+        <code>KeyError: 'zed'</code>.</p>
+        <p>The trade-off: a set has no order and no indexing, and its elements must be hashable, so a list cannot be a
+        member. <code>list(set(items))</code> is the quick way to remove duplicates from a list, and it does not keep the
+        original order.<sup class="cite"><a href="#src-28">28</a></sup> When you need a set inside a set or as a dict key,
+        <code>frozenset</code> is the immutable, hashable variant.<sup class="cite"><a href="#src-28">28</a></sup> In other
+        people's code, sets show up as <code>seen = set()</code> before a scan, or <code>unique = set(names)</code>.</p>
+        <h3>Set algebra in one expression</h3>
+        <p>The follow-up is usually "which reporters are also watchers?", and sets answer it with an operator.
+        <code>a &amp; b</code>, <code>a | b</code>, <code>a - b</code> and <code>a ^ b</code> give the intersection, union,
+        difference and symmetric difference, and each has a method with the same name spelled
+        out.<sup class="cite"><a href="#src-28">28</a></sup></p>
+<pre data-run="python" data-continues><code>watchers = {"lee", "sam"}
+print(sorted(reporters &amp; watchers), sorted(reporters | watchers))
+print(sorted(reporters - watchers), sorted(reporters ^ watchers))</code></pre>
+        <p>This prints <code>['lee'] ['dana', 'lee', 'sam']</code>, then <code>['dana'] ['dana', 'sam']</code>. The
+        <code>sorted()</code> calls are there because a set has no order of its own: <code>sorted</code> returns a list, so
+        the output reads the same on every run.</p>
+        <h3>bytes: what text becomes after encoding</h3>
+        <p>A <code>str</code> holds Unicode code points; a <code>bytes</code> object holds raw bytes, each a number from 0
+        to 255. An encoding, also called a codec, is the rule that turns code points into bytes and back, and UTF-8 is the
+        common one. <code>str.encode()</code> returns <code>bytes</code>, using UTF-8 unless you name another codec, and
+        <code>bytes.decode()</code> reverses it.<sup class="cite"><a href="#src-29">29</a></sup></p>
+        <p><code>len</code> counts code points for a <code>str</code> and
+        bytes for a <code>bytes</code>, and indexing a <code>bytes</code> object returns an <code>int</code> from 0 to
+        255.<sup class="cite"><a href="#src-30">30</a></sup> UTF-8 uses one to four bytes per character, so
+        <code>"café"</code> has 4 characters and 5 bytes, because <code>é</code> takes two. Python never mixes the two
+        types implicitly, so <code>b"a" + "b"</code> raises <code>TypeError</code>.<sup class="cite"><a href="#src-31">31</a></sup></p>
+<pre data-run="python"><code>title = "Café menu crashes"
+raw = title.encode("utf-8")
+print(raw)
+print(len("café"), len("café".encode()))
+print(raw[0], raw.decode() == title)
+print(b"caf\xc3\xa9".decode("latin-1"))
+print(b"\xff".decode("utf-8", errors="replace"))
+b"a" + "b"</code></pre>
+        <p>The first print shows <code>b'Caf\xc3\xa9 menu crashes'</code>, with the two bytes of <code>é</code> written as
+        hex escapes: <code>\xc3</code> is one byte written as a two-digit hexadecimal (base 16) number. Then come <code>4 5</code> and <code>67 True</code>: the first byte is the integer code for
+        <code>C</code>, and the round trip gives back the same string. The next line decodes UTF-8 bytes as latin-1 and
+        prints <code>cafÃ©</code>.</p>
+        <p>Decoding with the wrong codec either raises <code>UnicodeDecodeError</code> or, as here,
+        silently produces the wrong characters, because latin-1 accepts every byte. <code>errors="replace"</code> puts the
+        replacement character U+FFFD in place of a bad byte instead of
+        raising,<sup class="cite"><a href="#src-31">31</a></sup> so the sixth line prints <code>�</code>. The last line raises
+        <code>TypeError</code>.</p>
+        <p>The limit to keep in mind is that byte length is not character count. Code that cuts a byte string at a fixed
+        position, say to fit a 255-byte field, can split a character in half, and decoding the result
+        fails.<sup class="cite"><a href="#src-31">31</a></sup> You recognise <code>bytes</code> on sight as a
+        <code>b"..."</code> literal, or as <code>payload.decode("utf-8")</code> on data that came from a file, a network
+        connection or a web server's reply.</p>
+        <h3>bytearray, the mutable variant</h3>
+        <p>A <code>bytes</code> object is immutable, so the next question is what to use when the bytes must change.
+        <code>bytearray</code> is the mutable counterpart, so its items can be reassigned in
+        place.<sup class="cite"><a href="#src-29">29</a></sup></p>
+<pre data-run="python"><code>buf = bytearray(b"abc")
+buf[0] = 65
+print(buf)</code></pre>
+        <p>This prints <code>bytearray(b'Abc')</code>. Assigning the integer 65 replaced the first byte with the code for
+        <code>A</code>; the same assignment on a <code>bytes</code> object would raise <code>TypeError</code>.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A set holds distinct hashable elements and finds them by hash value.</li>
+          <li>The list(set(items)) shortcut removes duplicates but loses the original order.</li>
+          <li>Encoding turns a str into bytes, and byte length is not character count.</li>
+          <li>Decoding with the wrong codec can silently produce the wrong characters.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>To remove duplicates I turn the list into a set, which keeps one of each. I lose the original order, and every
+          item has to be hashable. Membership on a set is fast because it finds the item by its hash instead of comparing
+          against every element the way a list does.</p>
+          <p>A str is text, a sequence of code points; bytes is the encoded form, raw values from 0 to 255. len can differ
+          because UTF-8 uses more than one byte for characters like é, so café is four characters but five bytes.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Mappings</div>
+        <h2>None and dictionaries</h2>
+        <p>A ticket has an assignee before anyone is assigned, and a record has fields that may or may not be there.
+        <code>None</code> is how Python spells "no value yet", and a dict is how it spells a record with named fields. In
+        the ticket-desk code the ticket becomes a dict, and three separate SLA constants become one lookup table.</p>
+        <h3>None, the single missing value</h3>
+        <p><code>None</code> is the only value of the type <code>NoneType</code>, and it is a singleton: there is exactly
+        one <code>None</code> object in a running program, so an identity test with <code>is</code> is
+        reliable.<sup class="cite"><a href="#src-32">32</a></sup> PEP 8 says comparisons to singletons such as
+        <code>None</code> should use <code>is</code> or <code>is not</code>, never the equality
+        operators.<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <p>Many calls hand back <code>None</code> because they do
+        their work as a side effect, something they change or show, such as text on the screen or a reordered list, rather
+        than a value they hand back. <code>print()</code> returns <code>None</code>,<sup class="cite"><a href="#src-33">33</a></sup>
+        and so do the in-place list methods such as <code>sort()</code>.<sup class="cite"><a href="#src-16">16</a></sup></p>
+<pre data-run="python"><code>assignee = None
+print(assignee is None, type(assignee))
+print(print("x"))
+print({}.get("owner"))
+None &lt; 1</code></pre>
+        <p>The first line prints <code>True &lt;class 'NoneType'&gt;</code>. The second prints <code>x</code> and then
+        <code>None</code>: the inner <code>print</code> runs first and shows <code>x</code>, and the outer one prints what
+        the inner one returned. The third prints <code>None</code>, because <code>dict.get(key)</code> returns
+        <code>None</code> when the key is missing and no default is given.<sup class="cite"><a href="#src-34">34</a></sup>
+        The last line raises <code>TypeError</code>, since <code>None</code> cannot be ordered against
+        numbers.<sup class="cite"><a href="#src-35">35</a></sup></p>
+        <p>The trade-off is the one from truthiness. <code>None</code> is falsy, so <code>if not value:</code> cannot tell
+        <code>None</code> from <code>0</code> or <code>""</code>.<sup class="cite"><a href="#src-12">12</a></sup> When
+        "missing" must stay distinct from "empty", write <code>if value is None</code>. You recognise the idiom as a
+        placeholder such as <code>assignee = None</code> at the top of a record, filled in later.</p>
+        <h3>Dictionaries: keys, lookups and safe reads</h3>
+        <p>A dict maps keys to values. <code>d[key]</code> raises <code>KeyError</code> when the key is missing;
+        <code>d.get(key, default)</code> returns the default instead, without raising and without inserting the key.
+        <code>d.setdefault(key, default)</code> is the variant that does insert the default when the key is absent, then
+        returns the value. <code>key in d</code> tests keys, not values, and keys must be hashable, so a list cannot be
+        one.<sup class="cite"><a href="#src-36">36</a></sup></p>
+<pre data-run="python"><code>SLA_HOURS = {"high": 4, "normal": 24, "low": 72}
+priority = "high"
+ticket = {"id": 101, "title": "Login page returns 500",
+          "priority": priority, "assignee": None, "history": []}
+print(SLA_HOURS[priority])
+print(ticket.get("owner", "unassigned"), "owner" in ticket)
+ticket["assignee"] = "lee"
+ticket["history"].append("assigned to lee")
+print("id" in ticket, "lee" in ticket)
+print(ticket.setdefault("tags", []), "tags" in ticket)
+tickets_by_id = {ticket["id"]: ticket}
+print(tickets_by_id[101]["assignee"])
+ticket["owner"]</code></pre>
+        <p>The prints show <code>4</code>, then <code>unassigned False</code> (the default came back and no
+        <code>owner</code> key was added). Then <code>True False</code>, because <code>"lee"</code> is a value and
+        <code>in</code> only looks at keys. <code>setdefault</code> prints <code>[] True</code>: this time the key was
+        added. <code>tickets_by_id</code> is a registry that finds a ticket from its id, and it prints <code>lee</code>. The
+        last line raises <code>KeyError: 'owner'</code>.</p>
+        <p>One subtlety follows from the <code>None</code> section.
+        <code>ticket.get("assignee") is None</code> would also have been <code>True</code> before assignment, when the key
+        existed with the value <code>None</code>, so a <code>get</code> that returns <code>None</code> does not prove the key
+        is missing. <code>in</code> does.</p>
+        <p>Replacing three constants with <code>SLA_HOURS</code> turns a choice between names into a lookup, so a fourth
+        priority is one more entry in the table. The trade-off is that a dict gives fast lookup by key at the cost of memory,
+        and offers no lookup by value at all.<sup class="cite"><a href="#src-36">36</a></sup></p>
+        <p>In other people's code you
+        will find <code>config.get("timeout", 30)</code>, and registries written as
+        <code>by_id = {t["id"]: t for t in tickets}</code>. That second form is a dict comprehension, a loop written
+        inside the braces that builds one entry per ticket; you only need to recognise it for now, and Friday's loops make
+        it readable.</p>
+        <h3>Views, order and the hash table underneath</h3>
+        <p><code>.keys()</code>, <code>.values()</code> and <code>.items()</code> return views, live windows that reflect
+        later changes to the dict, so <code>list(d.items())</code> is how you take a snapshot that stays
+        still.<sup class="cite"><a href="#src-37">37</a></sup> Dicts preserve insertion order, and that has been a guarantee
+        of the language since Python 3.7.<sup class="cite"><a href="#src-36">36</a></sup><sup class="cite"><a href="#src-38">38</a></sup></p>
+<pre data-run="python" data-continues><code>items = ticket.items()
+print(len(items))
+ticket["status"] = "open"
+print(len(items))
+snapshot = list(ticket.items())
+print(list(ticket))</code></pre>
+        <p>Continuing with the same ticket, this prints <code>6</code>, then <code>7</code>: the view saw the new key
+        without being asked again. The last line lists the keys in the order they were added, from <code>'id'</code> to
+        <code>'status'</code>.</p>
+        <p>Underneath, a dict is a hash table: a block of numbered slots, where Python computes the key's hash and turns it
+        into the slot to look in, so it never has to scan the other keys. That gives average constant-time lookup,
+        insertion and deletion, meaning a lookup in a dict of ten million keys takes about as long as in a dict of
+        ten.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <p>The
+        same mechanism powers sets, which is why both need hashable members: if a key's hash could change after insertion,
+        the table would look in the wrong slot.<sup class="cite"><a href="#src-24">24</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>None is a singleton, so test it with is, never with the equality operators.</li>
+          <li>Square brackets raise KeyError on a missing key; get returns a default without inserting.</li>
+          <li>Views are live windows on a dict, and dicts keep insertion order.</li>
+          <li>A dict is a hash table, so its keys must be hashable.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>None is the single value of NoneType. I compare with is None because there's only one None object, so an
+          identity check is exact, and PEP 8 asks for it.</p>
+          <p>Square brackets raise a KeyError when the key is missing. get returns None, or the default I pass, and doesn't
+          add the key. Keys have to be hashable, so strings, numbers and tuples of those work and lists don't. And yes,
+          dicts keep insertion order; it's been part of the language since 3.7.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Numbers &amp; time</div>
+        <h2>Numbers and datetime</h2>
+        <p>Numbers and dates share a section because they meet in the same calculation: how long has a ticket been open,
+        and is it past its deadline? The ticket-desk code replaces a hard-coded hours figure with one computed from two
+        datetimes, and the float pitfalls show up in that same computation.</p>
+        <h3>int, float and the two divisions</h3>
+        <p>Wednesday's page showed the symptom; this section gives the cause and the fixes. A <code>float</code> is a
+        binary floating-point number: it stores a value as a fraction in base 2, and just as 1/3 has no exact decimal
+        form, 0.1 has no exact binary one. The tiny error in 0.1 and in 0.2 does not cancel out when they are added, so
+        <code>0.1 + 0.2 == 0.3</code> is <code>False</code>.<sup class="cite"><a href="#src-39">39</a></sup></p>
+        <p>An <code>int</code>, by contrast, has arbitrary
+        precision, so integer overflow does not happen in Python; an <code>int</code> grows as large as memory
+        allows.<sup class="cite"><a href="#src-40">40</a></sup> <code>/</code> is true division and always returns a float,
+        while <code>//</code> is floor division and rounds down, so <code>-7 // 2</code> is -4 rather than
+        -3.<sup class="cite"><a href="#src-41">41</a></sup> <code>divmod(a, b)</code> returns the quotient and the remainder
+        as a tuple.<sup class="cite"><a href="#src-42">42</a></sup></p>
+<pre data-run="python"><code>print(0.1 + 0.2 == 0.3, 0.1 + 0.2)
+print(round(0.1 + 0.2, 2) == 0.3, abs((0.1 + 0.2) - 0.3) &lt; 1e-9)
+print(10 / 4, 10 // 4, 10 / 5, -7 // 2)
+print(divmod(28, 24), round(2.5), round(3.5))
+print(2 ** 100, 1_000_000)</code></pre>
+        <p>The first line prints <code>False 0.30000000000000004</code>, which shows the error directly. The second prints
+        <code>True True</code>: the two safe comparisons are rounding both sides to the precision you care about, or checking
+        that the difference is smaller than a tolerance.</p>
+        <p>The third prints <code>2.5 2 2.0 -4</code>; note that
+        <code>10 / 5</code> is the float <code>2.0</code> even though the division is exact. The fourth prints
+        <code>(1, 4) 2 4</code>: 28 hours is one day and four hours, and <code>round()</code> rounds half to even, so 2.5
+        goes down to 2 and 3.5 up to 4.<sup class="cite"><a href="#src-43">43</a></sup> The last line prints a 31-digit
+        integer and <code>1000000</code>; Python ignores the underscores in a numeric literal, and they exist only for the
+        reader.<sup class="cite"><a href="#src-44">44</a></sup></p>
+        <p>You recognise careful float code on sight by <code>abs(a - b) &lt; 1e-9</code> where a naive version would have
+        <code>==</code>. Week 2's <code>math</code> module adds a named helper for the same comparison.</p>
+        <h3>Exact decimal arithmetic with decimal</h3>
+        <p>When an interviewer asks how you would handle money, the expected answer is the <code>decimal</code> module.
+        <code>Decimal</code> works in base ten, so the sum that failed above succeeds.<sup class="cite"><a href="#src-45">45</a></sup>
+        The import line uses the <code>from</code> form: <code>from decimal import Decimal</code> loads the
+        <code>decimal</code> module and binds just the name <code>Decimal</code>, so the code can write
+        <code>Decimal(...)</code> without the module name in front.<sup class="cite"><a href="#src-50">50</a></sup> The last section of this page returns to what that
+        binding means.</p>
+<pre data-run="python"><code>from decimal import Decimal
+print(Decimal("0.1") + Decimal("0.2") == Decimal("0.3"))</code></pre>
+        <p>This prints <code>True</code>. Each value is built from a string, so it holds exactly the digits written. The
+        trade-off: floats are fast and compact but approximate, and <code>Decimal</code> is exact for decimal fractions but
+        slower.<sup class="cite"><a href="#src-39">39</a></sup> Hours on a support ticket can live with a float compared
+        through a tolerance. A bank balance cannot.</p>
+        <h3>datetime and timedelta arithmetic</h3>
+        <p>Subtracting one <code>datetime</code> from another gives a <code>timedelta</code>, a duration, and adding a
+        <code>timedelta</code> to a <code>datetime</code> gives a new <code>datetime</code>.<sup class="cite"><a href="#src-46">46</a></sup>
+        <code>total_seconds()</code> converts a duration to a float. The similar-looking <code>.seconds</code> attribute is
+        only the seconds part left over after whole days, so it is wrong for anything a day or
+        longer.<sup class="cite"><a href="#src-47">47</a></sup></p>
+<pre data-run="python"><code>from datetime import datetime, timedelta
+opened_at = datetime(2026, 10, 15, 9, 30)
+NOW = datetime(2026, 10, 15, 14, 0)
+age = NOW - opened_at
+hours_open = age.total_seconds() / 3600
+deadline = opened_at + timedelta(hours=4)
+print(age, hours_open)
+print(NOW &gt; deadline)
+long = timedelta(days=1, hours=2)
+print(long.seconds, long.total_seconds())</code></pre>
+        <p>This prints <code>4:30:00 4.5</code>, then <code>True</code>, because a four-hour deadline from 9:30 passed at
+        13:30. The last line prints <code>7200 93600.0</code>: <code>.seconds</code> reports only the two hours and drops
+        the whole day, while <code>total_seconds()</code> counts all 26 hours.</p>
+        <p><code>NOW</code> is a fixed value on purpose. <code>datetime.now()</code> reads the system clock on every call,
+        so code that calls it directly gives a different answer on every run,<sup class="cite"><a href="#src-48">48</a></sup>
+        and a test that checks "is this ticket breached?" would pass in the morning and fail in the evening. Pinning the
+        current time in one name keeps the output repeatable.</p>
+        <p>The bigger limit is time zones. These values are naive: they
+        carry no time zone, so subtracting values recorded in different zones silently gives a wrong answer, and comparing a
+        naive datetime with an aware one using <code>&lt;</code> raises
+        <code>TypeError</code>.<sup class="cite"><a href="#src-46">46</a></sup> Zones arrive in week 2. In real code you
+        recognise the idiom as <code>datetime.now() - created_at</code>, or
+        <code>deadline = start + timedelta(hours=24)</code>.</p>
+        <h3>Formatting and parsing: isoformat, strftime and strptime</h3>
+        <p>Once the arithmetic works, the next question is how to turn a datetime into text and back.
+        <code>isoformat()</code> returns an ISO 8601 string such as <code>2026-10-15T09:30:00</code>,<sup class="cite"><a href="#src-48">48</a></sup>
+        the form to use in logs, files and APIs. <code>strftime</code> formats with codes such as <code>%a</code> for the
+        abbreviated weekday and <code>%H:%M</code> for 24-hour time, and <code>strptime</code> parses text using the same
+        codes.<sup class="cite"><a href="#src-49">49</a></sup></p>
+<pre data-run="python" data-continues><code>print(deadline.isoformat())
+print(deadline.strftime("%a %H:%M"))
+parsed = datetime.strptime("2026-10-15 09:30", "%Y-%m-%d %H:%M")
+print(parsed == opened_at)</code></pre>
+        <p>This prints <code>2026-10-15T13:30:00</code>, then <code>Thu 13:30</code>, then <code>True</code>: the parsed text
+        names the same moment as <code>opened_at</code>.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Floats are approximate, so compare them with a tolerance and use Decimal for money.</li>
+          <li>Single slash is true division; double slash is floor division and rounds down.</li>
+          <li>Subtracting datetimes gives a timedelta, and total_seconds counts the whole duration.</li>
+          <li>Naive datetimes carry no time zone.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Binary floating point can't store 0.1 or 0.2 exactly, so their sum comes out a tiny bit off and the equality
+          fails. I compare floats with a tolerance, or round both sides, and for money I use Decimal.</p>
+          <p>Single slash is true division and always gives a float; double slash is floor division and rounds down, so
+          minus seven floor two is minus four.</p>
+          <p>Subtracting two datetimes gives a timedelta. I use total_seconds for the full duration, because the seconds
+          attribute drops the whole days.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Names</div>
+        <h2>Namespaces: which object a name means</h2>
+        <p>Every section so far has bound values to names: <code>title</code>, <code>queue</code>, <code>ticket</code>,
+        <code>NOW</code>. This last one is about the names themselves: where they live, how to list them, how to remove
+        one, and how one ordinary line can make a name point at something else.</p>
+        <h3>Namespaces, dir() and del</h3>
+        <p>A module is one Python file loaded as a unit, either the file you run or one brought in with
+        <code>import</code>. A namespace is a mapping from names to objects. Python keeps several: the built-in names such
+        as <code>len</code> and <code>list</code>, the global names of each module, and the local names of each function
+        call.<sup class="cite"><a href="#src-50">50</a></sup></p>
+        <p>When a line uses a name, Python looks it up in these
+        namespaces to find the object. <code>dir()</code> with no arguments lists the names in the current
+        scope,<sup class="cite"><a href="#src-51">51</a></sup> which at the top level of a file means the module's global
+        names (Friday's page looks at scope inside functions). <code>del name</code> removes a binding. It does not
+        necessarily destroy the object, which is freed only when no names refer to it any
+        more.<sup class="cite"><a href="#src-52">52</a></sup></p>
+<pre data-run="python"><code>queue = [(1, 101, "Login page returns 500")]
+backup = queue
+print("backup" in dir())
+del backup
+print("backup" in dir(), len(queue))</code></pre>
+        <p>This prints <code>True</code>, then <code>False 1</code>. The name <code>backup</code> is gone from the module's
+        namespace, and the list it pointed at is untouched, because <code>queue</code> still refers to it. This links back
+        to aliasing: a name is a label on an object, and <code>del</code> peels off one label. You recognise
+        <code>del</code> in real code as tidying a name that should not be used again, such as <code>del backup</code>
+        after the copy it held has served its purpose.</p>
+        <h3>__name__ and the main guard</h3>
+        <p>Every module has a global name <code>__name__</code>, read aloud as "dunder name" for its double underscores. It is <code>"__main__"</code> when the file is run
+        directly, and the module's own name when the file is imported.<sup class="cite"><a href="#src-53">53</a></sup> That
+        difference is what the line at the bottom of so many scripts tests.</p>
+<pre data-run="python"><code>print(__name__)
+if __name__ == "__main__":
+    print("running as a script")</code></pre>
+        <p>Saved as <code>ticket_desk.py</code> and run with <code>python ticket_desk.py</code>, this prints
+        <code>__main__</code> and then <code>running as a script</code>. If another file runs
+        <code>import ticket_desk</code> instead, the first line prints <code>ticket_desk</code> and the guarded line is
+        skipped.<sup class="cite"><a href="#src-53">53</a></sup></p>
+        <p>That is the point of the guard: code beneath it runs when the
+        file is the program and stays quiet when the file is used as a library. The trade-off is that anything
+        a script does outside the guard also happens on import, so a module that prints or prompts at top level does so
+        for every file that imports it.</p>
+        <h3>Shadowing: the later binding wins</h3>
+        <p>A later binding replaces an earlier one with no warning, so a name can shadow a built-in such as
+        <code>list</code> or <code>id</code> and break code further down.<sup class="cite"><a href="#src-50">50</a></sup> The
+        import statements are bindings too. <code>from datetime import datetime</code> binds the name
+        <code>datetime</code> to the class; a later <code>import datetime</code> binds the same name to the module, so the
+        class is no longer reachable by that name.<sup class="cite"><a href="#src-50">50</a></sup></p>
+<pre data-run="python"><code>from datetime import datetime
+print(datetime(2026, 10, 15))
+import datetime
+datetime(2026, 10, 15)</code></pre>
+        <p>The first print shows <code>2026-10-15 00:00:00</code>. The last line fails with
+        <code>TypeError: 'module' object is not callable</code>, because <code>datetime</code> now names the module, and a
+        module cannot be called. The usual way in is a file that grows over time: someone adds
+        <code>import datetime</code> near the top for an unrelated reason, and code twenty lines down that worked yesterday
+        breaks. The fix is one import style per module.</p>
+        <p>The interviewer's next question is often how to get a built-in back. Assigning <code>list = [1]</code> at module
+        level hides the built-in <code>list</code> until the module-level name is
+        deleted,<sup class="cite"><a href="#src-50">50</a></sup> and the <code>builtins</code> module still reaches the
+        original in the meantime.<sup class="cite"><a href="#src-54">54</a></sup></p>
+<pre data-run="python"><code>list = [1]
+import builtins
+print(builtins.list("ab"))
+del list
+print(list("ab"))</code></pre>
+        <p>Both prints show <code>['a', 'b']</code>. Between the first two lines, calling <code>list("ab")</code> would have
+        raised <code>TypeError</code>, because <code>list</code> named a list object. After <code>del list</code>, the lookup
+        falls through to the built-in namespace again.</p>
+        <div class="ix-predict" data-q="A module starts with from datetime import datetime. Halfway down, someone adds import datetime. What happens to a call datetime(2026, 10, 15) further down?" data-a="It raises TypeError: 'module' object is not callable. The second import rebound the name datetime to the module, replacing the class."></div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A namespace is a mapping from names to objects, and a name is a label on an object.</li>
+          <li>The del statement removes a binding, not necessarily the object.</li>
+          <li>The main guard runs code only when the file is the program.</li>
+          <li>A later binding replaces an earlier one with no warning.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A namespace is a mapping from names to objects. There's one for the built-ins, one per module for its
+          globals, and one per function call for its locals, and Python looks a name up in them to find the object.</p>
+          <p>If a file does from datetime import datetime and later import datetime, the second import rebinds the name to
+          the module, so calling datetime fails with "module object is not callable".</p>
+          <p>The main guard checks dunder name. It's set to main, with the double underscores, when I run the file
+          directly, and to the module's name when it's imported, so the code under the guard only runs when the file is the
+          program.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task" data-id="t1" data-title="Strings" data-q="Write &lt;code&gt;ticket_line(ticket_id, title, priority)&lt;/code&gt;. It returns one line of text such as &lt;code&gt;#101 Login page returns 500 [high]&lt;/code&gt;: the id after a &lt;code&gt;#&lt;/code&gt;, the title with the whitespace around it removed, and the priority in lower case inside square brackets. Return the text; do not print it.">
+<pre class="task-starter"><code>def ticket_line(ticket_id, title, priority):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert ticket_line(101, "Login page returns 500", "high") == "#101 Login page returns 500 [high]", "builds the line from the three values"
+assert ticket_line(7, "  Printer jams \n", "low") == "#7 Printer jams [low]", "removes the whitespace around the title"
+assert ticket_line(102, "Wi-Fi drops", "HIGH") == "#102 Wi-Fi drops [high]", "puts the priority in lower case"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="Casting and truthiness" data-q="Write &lt;code&gt;hours_label(hours)&lt;/code&gt;. &lt;code&gt;hours&lt;/code&gt; is a number, or &lt;code&gt;None&lt;/code&gt; when nothing was logged. Return &lt;code&gt;&quot;not logged&quot;&lt;/code&gt; for &lt;code&gt;None&lt;/code&gt;, and otherwise the number followed by &lt;code&gt;h&lt;/code&gt;, such as &lt;code&gt;&quot;2.5h&quot;&lt;/code&gt;. Zero is a real value: &lt;code&gt;0&lt;/code&gt; gives &lt;code&gt;&quot;0h&quot;&lt;/code&gt;.">
+<pre class="task-starter"><code>def hours_label(hours):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert hours_label(2.5) == "2.5h", "a number becomes text that ends in h"
+assert hours_label(None) == "not logged", "None means nothing was logged"
+assert hours_label(0) == "0h", "zero hours is a real value, not a missing one"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t3" data-title="Lists, tuples and range" data-q="Write &lt;code&gt;add_ticket(queue, ticket)&lt;/code&gt;. It returns a new list that holds every ticket in &lt;code&gt;queue&lt;/code&gt; followed by &lt;code&gt;ticket&lt;/code&gt;. The caller&#x27;s list must be left as it was.">
+<pre class="task-starter"><code>def add_ticket(queue, ticket):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>rows = [(1, 101, "Login page returns 500")]
+result = add_ticket(rows, (2, 102, "Printer jams"))
+assert result == [(1, 101, "Login page returns 500"), (2, 102, "Printer jams")], "returns the tickets with the new one at the end"
+assert rows == [(1, 101, "Login page returns 500")], "leaves the caller's list as it was"
+assert result is not rows, "returns a new list, not the same object"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t4" data-title="Sets and binary types" data-q="Write &lt;code&gt;new_reporters(today, known)&lt;/code&gt;. Both arguments are lists of reporter names as typed, so the same person can appear with different capitals or stray spaces. Return a &lt;code&gt;set&lt;/code&gt; of the names that are in &lt;code&gt;today&lt;/code&gt; and not in &lt;code&gt;known&lt;/code&gt;, each one stripped and lower-cased.">
+<pre class="task-starter"><code>def new_reporters(today, known):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>result = new_reporters(["Dana", " lee ", "SAM", "dana"], ["Lee"])
+assert isinstance(result, set), "returns a set"
+assert result == {"dana", "sam"}, "keeps who is new, each name once and cleaned up"
+assert new_reporters(["Lee"], ["lee "]) == set(), "nobody new gives an empty set"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t5" data-title="None and dictionaries" data-q="A ticket is a dict. Write &lt;code&gt;assignee_of(ticket)&lt;/code&gt;. It returns the value under &lt;code&gt;&quot;assignee&quot;&lt;/code&gt;, or &lt;code&gt;&quot;unassigned&quot;&lt;/code&gt; when the key is missing or its value is &lt;code&gt;None&lt;/code&gt;.">
+<pre class="task-starter"><code>def assignee_of(ticket):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert assignee_of({"id": 101, "assignee": "dana"}) == "dana", "returns the assignee when there is one"
+assert assignee_of({"id": 102}) == "unassigned", "a missing key gives unassigned"
+assert assignee_of({"id": 103, "assignee": None}) == "unassigned", "a key that holds None gives unassigned"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t6" data-title="Numbers and datetime" data-q="Write &lt;code&gt;hours_between(opened, closed)&lt;/code&gt;. Both arguments are &lt;code&gt;datetime&lt;/code&gt; values. Return the time between them in hours as a &lt;code&gt;float&lt;/code&gt;, so 90 minutes is &lt;code&gt;1.5&lt;/code&gt; and a ticket open for a day and two hours is &lt;code&gt;26.0&lt;/code&gt;.">
+<pre class="task-starter"><code>from datetime import datetime, timedelta
+
+
+def hours_between(opened, closed):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>from datetime import datetime
+opened = datetime(2026, 10, 15, 9, 30)
+assert hours_between(opened, datetime(2026, 10, 15, 11, 0)) == 1.5, "90 minutes is 1.5 hours"
+assert hours_between(opened, datetime(2026, 10, 16, 11, 30)) == 26.0, "counts the whole days too"
+assert type(hours_between(opened, opened)) is float, "returns a float"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t7" data-title="Namespaces" data-q="This script stops with &lt;code&gt;TypeError: &#x27;list&#x27; object is not callable&lt;/code&gt;: its first line gives the name &lt;code&gt;list&lt;/code&gt; to a list of tags, which hides the builtin. Change the script so the tags live under the name &lt;code&gt;tags&lt;/code&gt;, the builtin &lt;code&gt;list&lt;/code&gt; is left alone, and &lt;code&gt;count&lt;/code&gt; ends up as &lt;code&gt;3&lt;/code&gt;.">
+<pre class="task-starter"><code>list = ["printer", "hardware"]
+letters = list("abc")
+count = len(letters)
+print(list, count)</code></pre>
+<pre class="task-tests" hidden><code>import builtins
+assert list is builtins.list, "list still names the builtin"
+assert tags == ["printer", "hardware"], "the tags live under the name tags"
+assert count == 3, "count is 3"</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Nine retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>A line reads <code>title.upper()</code> on its own and the title is still lower-case afterwards. Why, and how do you cut a title to 40 characters for display without risking an error?</summary><p>Strings are immutable, so <code>upper()</code> returned a new string that nobody kept; write <code>title = title.upper()</code>. <code>title[:40]</code> is safe because a slice never raises <code>IndexError</code>; a shorter title comes back whole.</p></details>
+        <details class="check"><summary>What do <code>int(4.7)</code>, <code>int(" 42 ")</code> and <code>int("4.7")</code> give?</summary><p>4, because <code>int()</code> truncates toward zero; 42, because surrounding whitespace is accepted; and a <code>ValueError</code>, because <code>"4.7"</code> is not an integer literal. <code>int(float("4.7"))</code> or <code>round()</code> handle the third case.</p></details>
+        <details class="check"><summary>Why is <code>bool("False")</code> true, and why is <code>if x == True:</code> poor style?</summary><p>Any non-empty string is truthy; <code>bool()</code> does not read the words. <code>True</code> equals 1, so a truthy value such as 2 fails <code>== True</code>; PEP 8 says to test the value directly with <code>if x:</code>.</p></details>
+        <details class="check"><summary>After <code>queue = queue.sort()</code>, what is in <code>queue</code>? And after <code>backup = queue</code> and <code>backup.append(t)</code>, how long is <code>queue</code>?</summary><p><code>None</code>, because <code>sort()</code> sorts in place and returns <code>None</code>; use <code>sorted(queue)</code> for a new list. <code>queue</code> is one item longer, because both names refer to the same list; <code>queue.copy()</code> makes a separate (shallow) one.</p></details>
+        <details class="check"><summary>What is the type of <code>(1)</code>, and what values does <code>range(1, 4)</code> contain?</summary><p><code>(1)</code> is just the integer 1, because the comma makes a tuple: <code>(1,)</code>. <code>range(1, 4)</code> contains 1, 2 and 3, since the stop value is excluded, and it computes them on demand rather than storing a list.</p></details>
+        <details class="check"><summary>How do you write an empty set, and why is <code>len("café")</code> different from <code>len("café".encode())</code>?</summary><p><code>set()</code>, because <code>{}</code> is an empty dict. The string has 4 code points; UTF-8 needs two bytes for <code>é</code>, so the bytes object has 5.</p></details>
+        <details class="check"><summary>What is the difference between <code>ticket["owner"]</code> and <code>ticket.get("owner", "unassigned")</code>, and how do you test whether <code>assignee</code> has been set?</summary><p>The first raises <code>KeyError</code> when the key is missing; the second returns the default without raising or adding the key. Test with <code>assignee is None</code>, since <code>None</code> is a singleton and <code>if not assignee</code> would also treat an empty string as unset.</p></details>
+        <details class="check"><summary>Why is <code>0.1 + 0.2 == 0.3</code> false, and why is <code>timedelta(days=1, hours=2).seconds</code> 7200?</summary><p>Binary floating point cannot represent 0.1 exactly, so compare with <code>abs(a - b) &lt; 1e-9</code> or round both sides. <code>.seconds</code> is only the part after whole days; <code>total_seconds()</code> gives the full 93600.0.</p></details>
+        <details class="check"><summary>A file has <code>from datetime import datetime</code> at the top and someone adds <code>import datetime</code> below it. What breaks, and how can you see the names a module currently has?</summary><p>The second import rebinds <code>datetime</code> to the module, so <code>datetime(2026, 10, 15)</code> raises <code>TypeError: 'module' object is not callable</code>. <code>dir()</code> with no arguments lists the names in the current scope.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str" target="_blank" rel="noopener">Built-in Types: Text Sequence Type</a> — why strings are immutable and how <code>join</code> builds a large one.</li>
+          <li id="src-2"><a href="https://docs.python.org/3/library/stdtypes.html#string-methods" target="_blank" rel="noopener">Built-in Types: String Methods</a> — <code>strip</code>, <code>replace</code>, <code>split</code> and <code>startswith</code> with a tuple.</li>
+          <li id="src-3"><a href="https://docs.python.org/3/library/stdtypes.html#common-sequence-operations" target="_blank" rel="noopener">Built-in Types: Common Sequence Operations</a> — <code>in</code>, negative indexes, slices and <code>[x] * n</code>.</li>
+          <li id="src-4"><a href="https://docs.python.org/3/tutorial/introduction.html#strings" target="_blank" rel="noopener">Tutorial: An Informal Introduction to Python, Strings</a> — why an out-of-range slice never raises.</li>
+          <li id="src-5"><a href="https://peps.python.org/pep-0498/" target="_blank" rel="noopener">PEP 498 – Literal String Interpolation</a> — f-strings and their format specs.</li>
+          <li id="src-6"><a href="https://docs.python.org/3/library/functions.html#input" target="_blank" rel="noopener">Built-in Functions: input</a> — it always returns a <code>str</code>.</li>
+          <li id="src-7"><a href="https://docs.python.org/3/library/functions.html#int" target="_blank" rel="noopener">Built-in Functions: int</a> — truncation toward zero, integer literals and the base argument.</li>
+          <li id="src-8"><a href="https://docs.python.org/3/library/functions.html#float" target="_blank" rel="noopener">Built-in Functions: float</a> — the strings it accepts, including <code>"nan"</code> and <code>"inf"</code>.</li>
+          <li id="src-9"><a href="https://docs.python.org/3/library/functions.html#repr" target="_blank" rel="noopener">Built-in Functions: repr</a> — the unambiguous form beside <code>str()</code>'s readable one.</li>
+          <li id="src-10"><a href="https://docs.python.org/3/library/stdtypes.html#str.isdigit" target="_blank" rel="noopener">String Methods: str.isdigit</a> — which characters count as digits.</li>
+          <li id="src-11"><a href="https://docs.python.org/3/library/stdtypes.html#str.isdecimal" target="_blank" rel="noopener">String Methods: str.isdecimal</a> — the closer pre-check for <code>int()</code>.</li>
+          <li id="src-12"><a href="https://docs.python.org/3/library/stdtypes.html#truth-value-testing" target="_blank" rel="noopener">Built-in Types: Truth Value Testing</a> — the full list of falsy values.</li>
+          <li id="src-13"><a href="https://docs.python.org/3/library/stdtypes.html#boolean-type-bool" target="_blank" rel="noopener">Built-in Types: Boolean Type</a> — <code>bool</code> as a subclass of <code>int</code>.</li>
+          <li id="src-14"><a href="https://peps.python.org/pep-0008/#programming-recommendations" target="_blank" rel="noopener">PEP 8: Programming Recommendations</a> — no <code>== True</code>, and <code>is None</code> for singletons.</li>
+          <li id="src-15"><a href="https://docs.python.org/3/library/stdtypes.html#boolean-operations-and-or-not" target="_blank" rel="noopener">Built-in Types: Boolean Operations</a> — <code>and</code> and <code>or</code> return an operand and short-circuit.</li>
+          <li id="src-16"><a href="https://docs.python.org/3/tutorial/datastructures.html#more-on-lists" target="_blank" rel="noopener">Tutorial: More on Lists</a> — the in-place list methods and what they return.</li>
+          <li id="src-17"><a href="https://docs.python.org/3/howto/sorting.html" target="_blank" rel="noopener">Sorting Techniques</a> — <code>sort()</code> against <code>sorted()</code>, stability and tuple order.</li>
+          <li id="src-18"><a href="https://docs.python.org/3/library/stdtypes.html#mutable-sequence-types" target="_blank" rel="noopener">Built-in Types: Mutable Sequence Types</a> — <code>copy()</code> and what assignment binds.</li>
+          <li id="src-19"><a href="https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-queues" target="_blank" rel="noopener">Tutorial: Using Lists as Queues</a> — why the front of a list is slow, and <code>deque</code>.</li>
+          <li id="src-20"><a href="https://docs.python.org/3/builtins/time-complexity.html" target="_blank" rel="noopener">Python docs: Time complexity of operations on built-in types</a> — supplementary costs of list, deque, set and dict operations.</li>
+          <li id="src-21"><a href="https://docs.python.org/3/library/copy.html" target="_blank" rel="noopener">copy module</a> — shallow and deep copies.</li>
+          <li id="src-22"><a href="https://docs.python.org/3/tutorial/datastructures.html#tuples-and-sequences" target="_blank" rel="noopener">Tutorial: Tuples and Sequences</a> — the trailing comma and unpacking.</li>
+          <li id="src-23"><a href="https://docs.python.org/3/library/stdtypes.html#tuples" target="_blank" rel="noopener">Built-in Types: Tuples</a> — the two methods a tuple has.</li>
+          <li id="src-24"><a href="https://docs.python.org/3/glossary.html#term-hashable" target="_blank" rel="noopener">Glossary: hashable</a> — what may be a set member or a dict key.</li>
+          <li id="src-25"><a href="https://docs.python.org/3/library/functions.html#func-range" target="_blank" rel="noopener">Built-in Functions: range</a> — start, stop, step and integer-only arguments.</li>
+          <li id="src-26"><a href="https://docs.python.org/3/library/stdtypes.html#ranges" target="_blank" rel="noopener">Built-in Types: Ranges</a> — a lazy, immutable sequence and its fixed memory.</li>
+          <li id="src-27"><a href="https://docs.python.org/3/tutorial/datastructures.html#sets" target="_blank" rel="noopener">Tutorial: Sets</a> — sets as fast membership tests.</li>
+          <li id="src-28"><a href="https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset" target="_blank" rel="noopener">Built-in Types: Set Types</a> — <code>add</code>, <code>remove</code>, <code>discard</code>, the operators and <code>frozenset</code>.</li>
+          <li id="src-29"><a href="https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview" target="_blank" rel="noopener">Built-in Types: Binary Sequence Types</a> — <code>bytes</code>, <code>bytearray</code>, encoding and decoding.</li>
+          <li id="src-30"><a href="https://docs.python.org/3/library/stdtypes.html#bytes-objects" target="_blank" rel="noopener">Built-in Types: bytes Objects</a> — indexing gives an integer from 0 to 255.</li>
+          <li id="src-31"><a href="https://docs.python.org/3/howto/unicode.html" target="_blank" rel="noopener">Unicode HOWTO</a> — UTF-8 byte lengths, wrong codecs and error handlers.</li>
+          <li id="src-32"><a href="https://docs.python.org/3/library/stdtypes.html#the-null-object" target="_blank" rel="noopener">Built-in Types: The Null Object</a> — <code>None</code> as the single value of its type.</li>
+          <li id="src-33"><a href="https://docs.python.org/3/library/functions.html#print" target="_blank" rel="noopener">Built-in Functions: print</a> — it returns <code>None</code>.</li>
+          <li id="src-34"><a href="https://docs.python.org/3/library/stdtypes.html#dict.get" target="_blank" rel="noopener">Mapping Types: dict.get</a> — the default, and <code>None</code> when none is given.</li>
+          <li id="src-35"><a href="https://docs.python.org/3/library/stdtypes.html#comparisons" target="_blank" rel="noopener">Built-in Types: Comparisons</a> — which types can be ordered against each other.</li>
+          <li id="src-36"><a href="https://docs.python.org/3/library/stdtypes.html#mapping-types-dict" target="_blank" rel="noopener">Built-in Types: Mapping Types, dict</a> — lookups, <code>setdefault</code>, keys and insertion order.</li>
+          <li id="src-37"><a href="https://docs.python.org/3/library/stdtypes.html#dict-views" target="_blank" rel="noopener">Built-in Types: Dictionary view objects</a> — live views and snapshots.</li>
+          <li id="src-38"><a href="https://docs.python.org/3/tutorial/datastructures.html#dictionaries" target="_blank" rel="noopener">Tutorial: Dictionaries</a> — dicts in the tutorial, including their order.</li>
+          <li id="src-39"><a href="https://docs.python.org/3/tutorial/floatingpoint.html" target="_blank" rel="noopener">Tutorial: Floating-Point Arithmetic, Issues and Limitations</a> — why 0.1 is not exact.</li>
+          <li id="src-40"><a href="https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex" target="_blank" rel="noopener">Built-in Types: Numeric Types</a> — arbitrary-precision integers.</li>
+          <li id="src-41"><a href="https://peps.python.org/pep-0238/" target="_blank" rel="noopener">PEP 238 – Changing the Division Operator</a> — true division against floor division.</li>
+          <li id="src-42"><a href="https://docs.python.org/3/library/functions.html#divmod" target="_blank" rel="noopener">Built-in Functions: divmod</a> — quotient and remainder in one call.</li>
+          <li id="src-43"><a href="https://docs.python.org/3/library/functions.html#round" target="_blank" rel="noopener">Built-in Functions: round</a> — round half to even.</li>
+          <li id="src-44"><a href="https://peps.python.org/pep-0515/" target="_blank" rel="noopener">PEP 515 – Underscores in Numeric Literals</a> — <code>1_000_000</code>.</li>
+          <li id="src-45"><a href="https://docs.python.org/3/library/decimal.html" target="_blank" rel="noopener">decimal module</a> — exact decimal arithmetic.</li>
+          <li id="src-46"><a href="https://docs.python.org/3/library/datetime.html" target="_blank" rel="noopener">datetime module</a> — datetime and timedelta arithmetic, naive and aware values.</li>
+          <li id="src-47"><a href="https://docs.python.org/3/library/datetime.html#timedelta-objects" target="_blank" rel="noopener">datetime module: timedelta Objects</a> — <code>.seconds</code> against <code>total_seconds()</code>.</li>
+          <li id="src-48"><a href="https://docs.python.org/3/library/datetime.html#datetime-objects" target="_blank" rel="noopener">datetime module: datetime Objects</a> — <code>now()</code> and <code>isoformat()</code>.</li>
+          <li id="src-49"><a href="https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior" target="_blank" rel="noopener">strftime() and strptime() Behavior</a> — the format codes.</li>
+          <li id="src-50"><a href="https://docs.python.org/3/tutorial/classes.html#python-scopes-and-namespaces" target="_blank" rel="noopener">Tutorial: Python Scopes and Namespaces</a> — what a namespace is and how bindings replace each other.</li>
+          <li id="src-51"><a href="https://docs.python.org/3/library/functions.html#dir" target="_blank" rel="noopener">Built-in Functions: dir</a> — the names in the current scope.</li>
+          <li id="src-52"><a href="https://docs.python.org/3/reference/simple_stmts.html#the-del-statement" target="_blank" rel="noopener">Language Reference: the del statement</a> — removing a binding.</li>
+          <li id="src-53"><a href="https://docs.python.org/3/library/__main__.html" target="_blank" rel="noopener">__main__: Top-level code environment</a> — <code>__name__</code> and the main guard.</li>
+          <li id="src-54"><a href="https://docs.python.org/3/library/builtins.html" target="_blank" rel="noopener">builtins module</a> — reaching a built-in that a module-level name hides.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 1 Day 4</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 4 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Clean typed text with string methods and slicing, cast it to a number safely, and predict what <code>bool()</code> returns for strings, numbers and empty containers</li>
+      <li>Choose between a list, a tuple, a range and a set for a job, and explain aliasing, shallow copies and why <code>.sort()</code> returns <code>None</code></li>
+      <li>Model a record as a dict with <code>None</code> for missing values, read it safely with <code>.get</code>, and explain why <code>len</code> differs between a string and its bytes</li>
+      <li>Compare floats without <code>==</code>, compute an age and a deadline from two datetimes, and say what a namespace is and how a name gets shadowed</li>
+    </ul>
+    <p class="goals-foot">Friday assumes these types. Finish the check to unlock the next page.</p>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 5 — Control flow, functions & classes →", href: "day-5-control-flow-functions-and-classes.html" };
+window.DIAGRAM = {
+  title: "Day 4 · from typed text to a ticket with a clock",
+  width: 500, height: 580,
+  nodes: [
+    { id:"str", step:0, kind:"example", x:14, y:14, w:472, h:50, label:"STRINGS\n  strip · lower · [:40] · join", detail:"Immutable: every method returns a new string. A slice never raises IndexError. Build large strings with \"\".join(parts); f-strings take format specs such as :.2f." },
+    { id:"cast", step:1, x:24, y:86, w:200, h:48, label:"Casting\n  int() · float() · str()", detail:"input() always returns str. int(3.9) is 3 (truncates); int(\"3.5\") raises ValueError; isdecimal() is the closer pre-check." },
+    { id:"truth", step:1, x:276, y:86, w:200, h:48, label:"Truthiness\n  falsy · and / or", detail:"None, False, zeros and empty containers are falsy; bool(\"False\") is True. and / or return an operand, not a bool." },
+    { id:"list", step:2, x:24, y:162, w:140, h:56, label:"list\n  mutable · sort() → None\n  b = a aliases", detail:"In-place methods return None (pop returns the item). sorted() returns a new list; copy() is shallow, copy.deepcopy is deep." },
+    { id:"tuple", step:2, x:180, y:162, w:140, h:56, label:"tuple\n  (1,) · sorts by field\n  hashable if items are", detail:"The comma makes the tuple. Tuples compare element by element, so a list of (rank, id, title) sorts by rank, then id." },
+    { id:"range", step:2, x:336, y:162, w:140, h:56, label:"range\n  stop excluded\n  computed on demand", detail:"range(1, 4) is 1, 2, 3. Stores only start, stop and step; integers only; a step of 0 raises ValueError." },
+    { id:"set", step:3, x:24, y:242, w:200, h:48, label:"set\n  distinct · & | - ^ · set()", detail:"Membership by hash, so x in s is fast. No order, no indexing; {} is an empty dict. frozenset is the hashable variant." },
+    { id:"bytes", step:3, x:276, y:242, w:200, h:48, label:"bytes\n  encode · decode · 0..255", detail:"len(\"café\") is 4, its UTF-8 bytes are 5. bytes + str raises TypeError; the wrong codec raises or garbles. bytearray is mutable." },
+    { id:"none", step:4, x:24, y:314, w:200, h:48, label:"None\n  singleton · is None", detail:"The only value of NoneType. print() and in-place list methods return it; dict.get(key) returns it for a missing key." },
+    { id:"dict", step:4, x:276, y:314, w:200, h:48, label:"dict\n  .get(k, default) · views", detail:"d[k] raises KeyError, .get does not and adds nothing. Keys must be hashable. Insertion order is guaranteed since 3.7." },
+    { id:"num", step:5, x:24, y:386, w:200, h:48, label:"Numbers\n  0.1 + 0.2 · / vs // · Decimal", detail:"Floats are approximate: compare with abs(a - b) < 1e-9 or round. ints never overflow. round() rounds half to even." },
+    { id:"dt", step:5, x:276, y:386, w:200, h:48, label:"datetime\n  NOW - opened_at → timedelta", detail:"total_seconds() for the full duration; .seconds drops whole days. isoformat() for logs; strftime and strptime share format codes." },
+    { id:"ns", step:6, kind:"example", x:14, y:458, w:472, h:50, label:"NAMESPACES\n  dir() · del · __name__ · shadowing", detail:"A namespace maps names to objects. import datetime after from datetime import datetime rebinds the name; builtins reaches a hidden built-in." },
+    { id:"check", step:7, x:24, y:528, w:452, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"str", to:"cast", label:"typed text → int" },
+    { id:"e2", step:1, from:"str", to:"truth", label:"\"\" is falsy" },
+    { id:"e3", step:2, from:"tuple", to:"list", label:"items of" },
+    { id:"e4", step:3, from:"list", to:"set", label:"dedupe" },
+    { id:"e5", step:3, from:"str", to:"bytes", label:"encode" },
+    { id:"e6", step:4, from:"truth", to:"none", label:"falsy, not False" },
+    { id:"e7", step:4, from:"tuple", to:"dict", label:"hashable key" },
+    { id:"e8", step:5, from:"dict", to:"dt", label:"SLA_HOURS → deadline" },
+    { id:"e9", step:5, from:"num", to:"dt", label:"hours_open" },
+    { id:"e10", step:6, from:"dt", to:"ns", label:"import binds a name" },
+    { id:"e11", step:7, from:"ns", to:"check", dir:"-" }
+  ],
+  captions: [
+    "Strings: immutable text, cleaned with methods that return new strings, cut with slices and built with join. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "Casting turns typed text into numbers, and truthiness is the cast Python makes on its own in every condition.",
+    "Three sequences: a mutable list, a fixed and sortable tuple, and a range that computes integers on demand.",
+    "A set keeps distinct hashable items for fast membership; bytes is what text becomes once it is encoded.",
+    "None marks a value that is not there yet, and a dict holds a record by key with .get for safe reads.",
+    "Floats are approximate and ints are exact; two datetimes give a timedelta, and a timedelta gives a deadline.",
+    "Every name lives in a namespace, and a later binding, including an import, silently replaces an earlier one.",
+    "You can now explain each built-in type's idiom, its trade-off and the pitfall a reviewer looks for, out loud and without notes."
+  ]
+};
+window.QUIZ = {
+  id: "w01-d4",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "queue holds three tuples. What does print(queue.sort()) print?",
+      options: ["The three tuples in sorted order", "None", "The three tuples in their original order", "A TypeError, because tuples cannot be sorted"], answer: 1,
+      explain: "sort() sorts the list in place and returns None, so the print shows None while queue itself is now sorted. sorted(queue) returns a new sorted list." },
+    { type: "tf", stem: "bool(\"False\") is False.", answer: false,
+      explain: "Any non-empty string is truthy, whatever the words say. Only the empty string \"\" is a falsy string." },
+    { type: "mcq", stem: "Which of these can be a dict key? Select all that apply.",
+      options: ["(1, 2)", "\"high\"", "[1, 2]", "(1, [2])"], answer: [0, 1],
+      explain: "Keys must be hashable. A string and a tuple of integers are; a list is not, and a tuple is hashable only if every element is, so (1, [2]) is not." },
+    { type: "match", stem: "Match each expression to its result.",
+      pairs: [
+        { l: "10 / 4", r: "2.5" },
+        { l: "10 // 4", r: "2" },
+        { l: "divmod(28, 24)", r: "(1, 4)" },
+        { l: "-7 // 2", r: "-4" }
+      ],
+      explain: "/ is true division and returns a float. // floors, so -7 // 2 rounds down to -4. divmod returns the quotient and remainder as a tuple." },
+    { type: "scq", stem: "A file begins with from datetime import datetime. Later it adds import datetime, then calls datetime(2026, 10, 15). What happens?",
+      options: ["It returns a datetime for 15 October 2026", "It raises TypeError: 'module' object is not callable", "It raises ImportError", "Python warns about the duplicate import and uses the class"], answer: 1,
+      explain: "The second import rebinds the name datetime to the module, with no warning. A module cannot be called, so the call raises TypeError." },
+    { type: "open", stem: "In two or three sentences: what is the difference between ticket[\"owner\"] and ticket.get(\"owner\", \"unassigned\"), and why does ticket.get(\"assignee\") returning None not prove the key is missing?",
+      hint: "One raises, one does not; None can be a stored value.",
+      model: "ticket[\"owner\"] raises KeyError when the key is missing, while .get returns the default \"unassigned\" without raising or inserting the key. .get returns None for a missing key when no default is given, but it also returns None when the key exists and holds None, as assignee does before anyone is assigned, so \"assignee\" in ticket is the test for presence." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

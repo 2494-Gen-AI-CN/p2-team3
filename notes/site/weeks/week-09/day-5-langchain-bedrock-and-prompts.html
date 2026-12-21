@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w09d5">
+<title>W9·D5 —LangChain orientation, Bedrock &amp; prompts | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>LangChain orientation, Bedrock &amp; prompts: a model call on your own AWS account, and a prompt that takes context</h1>
+        <div class="meta">
+          <span><b>Week 9</b> · Day 5</span>
+          <span>Fri Dec 11, 2026</span>
+          <span>LangChain</span>
+          <span><b>~42 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-03 · python 3.12.10 · boto3 1.44.18 · langchain-core 1.9.0 · langchain-aws 1.10.0</span>
+        </div>
+        <p class="summary">Week 8 turned text into vectors with MiniLM and searched them in Chroma on Colab. This week
+        builds a customer-support chatbot in files on your own laptop, and every model call goes to Amazon Bedrock on
+        your own AWS account. The page explains RAG and the three parts of a RAG system, what Bedrock is and the path
+        one request takes, and how to call Nova Lite through boto3 and through LangChain. It then writes a prompt
+        template that takes context, parses the reply into a string or a list, and saves the prompt as JSON; afterwards
+        you can explain each of these, trace a Bedrock call and price it.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">RAG</div>
+        <h2>Introduction to retrieval-augmented generation (RAG)</h2>
+        <p>This week builds one customer-support chatbot for an online shop, a piece at a time, in files on your own
+        laptop. The first idea it rests on is why a model needs to be handed documents at all.</p>
+        <h3>What a model cannot know</h3>
+        <p>A chat model learns from a fixed set of training data, and that data stops at a cut-off
+        date.<sup class="cite"><a href="#src-1">1</a></sup> Nova Lite, the chat model this week calls, has a knowledge
+        cutoff of October 2024.<sup class="cite"><a href="#src-2">2</a></sup> A refund rule the shop wrote after that
+        date never reached the model, and a rule kept in the shop's own help centre never reached it at all, because the
+        help centre was never public training data.</p>
+        <p>Ask that model "How long do refunds take?" and it can either say it does not know or write a
+        general-sounding answer. AWS names the second as a known failure: a model can present false information when it
+        lacks the answer.<sup class="cite"><a href="#src-1">1</a></sup> Week 5 called this a hallucination. The reply
+        reads as confident and may be wrong for this particular shop.</p>
+        <h3>Retrieve, augment, generate</h3>
+        <p>Retrieval-augmented generation, or RAG, hands the model the facts at the moment it answers. AWS describes it as
+        letting a model draw on a knowledge base outside its training data before it
+        responds.<sup class="cite"><a href="#src-1">1</a></sup> The name lists the three moves in order:</p>
+        <ul>
+          <li>Retrieve: find the few documents that bear on the question, such as the help-centre article on refunds.</li>
+          <li>Augment: paste those documents into the prompt above the question, in a block labelled as context.</li>
+          <li>Generate: the chat model writes its answer from that prompt.</li>
+        </ul>
+        <p>LangChain's RAG tutorial splits an application into two phases.<sup class="cite"><a href="#src-3">3</a></sup>
+        Indexing runs ahead of time, turning the documents into stored numbers. Retrieval and generation runs for every question: a retriever fetches the relevant pieces, and the model
+        answers "using a prompt that includes both the question and the retrieved
+        data".<sup class="cite"><a href="#src-3">3</a></sup> AWS adds one more duty: keep the external data up to date,
+        or the answers go stale.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>The chatbot follows the same order across this week and the start of the next. This page makes a model call and writes a prompt that
+        takes context typed by hand; Monday builds the index and Tuesday the retrieval. In other people's code, RAG shows
+        up as a prompt with a <code>Context:</code> block above the question, or as an architecture diagram with
+        "vector store", "retriever" and "LLM" boxes in a row.</p>
+        <h3>RAG against fine-tuning</h3>
+        <p>Week 5 described fine-tuning as a second training pass that changes a model's weights with new examples. RAG
+        leaves the model untouched and changes only what goes into the prompt. AWS calls it a cheaper way to add new data
+        than retraining the model.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <table>
+          <thead><tr><th></th><th>Fine-tuning</th><th>RAG</th></tr></thead>
+          <tbody>
+            <tr><td>What changes</td><td>The model's weights</td><td>The prompt, one question at a time</td></tr>
+            <tr><td>A refund rule changes</td><td>Another training run</td><td>Edit the article and rebuild the index</td></tr>
+            <tr><td>Where the facts live</td><td>Inside the model, where nobody can read them</td><td>In documents a person can read, fix and cite</td></tr>
+          </tbody>
+        </table>
+        <h3>Two ways a RAG answer goes wrong</h3>
+        <p>RAG is only as good as what is retrieved.<sup class="cite"><a href="#src-1">1</a></sup> If the search misses
+        the refund article, the model either says it does not know or answers wrongly, however good the model is. That
+        is a retrieval failure, and printing the retrieved documents shows it: the article you expected is not among
+        them.</p>
+        <p>The second failure is a model that had the right article and answered from its training anyway. The fix
+        lives in the system prompt, the instructions placed before the question. AWS's RAG guidance for Nova tells the
+        model to answer "using only information from the search results". When they do not hold the answer, the model
+        should "state that you could not find an exact answer".<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <p>Grounding context "helps to prevent the model from hallucinating or refusing to
+        answer".<sup class="cite"><a href="#src-5">5</a></sup> One run on 2026-12-03 shows it. With two help-centre
+        articles in the prompt, "How long does a refund take?" was answered with 5 to 10 business days, and "Do you sell
+        gift cards?" with "I do not know if we sell gift cards based on the provided context. I suggest contacting our
+        support team". The wording changes between runs, but the refusal to
+        guess stays.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A model's training stops at a cut-off date, so a shop's own rules must arrive in the prompt.</li>
+          <li>RAG retrieves documents, adds them to the prompt as context, then lets the model generate.</li>
+          <li>A wrong answer is either a missed document or a model that strayed outside the context.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Retrieval-augmented generation means that before the model answers, I search a knowledge base for the
+          documents that bear on the question and paste them into the prompt as context. It solves the cut-off problem:
+          the model's training stops at a date and never saw the company's own documents, so without RAG it guesses.</p>
+          <p>I'd choose RAG over retraining to add a company's documents because it's cheaper and the facts stay in
+          documents I can update and cite.</p>
+          <p>When an answer is wrong, I look at what was retrieved first. If the right
+          document is missing, it's a retrieval problem; if it was there, the prompt has to keep the model inside the
+          context.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Models</div>
+        <h2>Introduction to models: chat, embedding and the store</h2>
+        <p>A RAG chatbot is built from three parts. Two of them are models with very different jobs and prices, and the
+        third is often mistaken for a model.</p>
+        <h3>A chat model writes text</h3>
+        <p>A chat model takes a list of messages in and returns one message. Nova Lite accepts text, images and video
+        and returns text.<sup class="cite"><a href="#src-2">2</a></sup> Its context window, the whole of what it can
+        read in one call (week 5), is 300K tokens, and one reply holds at most 10K
+        tokens.<sup class="cite"><a href="#src-2">2</a></sup> A token is a piece of a word, the unit a model reads and
+        writes.</p>
+        <p>A chat model is priced per token in each direction. On demand in the us-east-1 Region, Nova Lite costs US$0.06
+        per million input tokens and US$0.24 per million output tokens, so a token it writes costs four times a token it
+        reads.<sup class="cite"><a href="#src-6">6</a></sup> A prompt of 1,000 tokens with a 200-token answer costs
+        1,000 × 0.06 / 1,000,000 = US$0.00006 plus 200 × 0.24 / 1,000,000 = US$0.000048. That is about US$0.0001, so ten
+        thousand such questions cost about a dollar.</p>
+        <h3>An embedding model turns text into numbers</h3>
+        <p>Week 8's MiniLM was an embedding model: text in, a fixed-length list of numbers out, with similar meanings
+        placed close together. Titan Text Embeddings V2, model id <code>amazon.titan-embed-text-v2:0</code>, does the same
+        job as a paid service on Bedrock. It is called through Bedrock's Invoke operation only, because it writes no
+        message, and it reads up to 8K tokens of text.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <p>An embedding model has only an input price: Titan V2 costs US$0.02 per million input
+        tokens.<sup class="cite"><a href="#src-6">6</a></sup> This page only names the model. Nothing is embedded
+        here; Monday's page does that.</p>
+        <h3>The vector store is not a model</h3>
+        <p>Chroma, week 8's vector database, stores each vector with its text and metadata and finds the stored vectors
+        nearest to a query vector. It learns nothing and writes nothing. It runs as a folder on your laptop, so a search
+        adds nothing to the AWS bill.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <p>The table sets the three side by side, with the code that gives each one away when you read someone else's
+        project.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <table>
+          <thead><tr><th>Part</th><th>Goes in</th><th>Comes out</th><th>Billed by</th><th>Seen in code as</th></tr></thead>
+          <tbody>
+            <tr><td>Chat model (Nova Lite)</td><td>Messages</td><td>One message</td><td>Input and output tokens</td><td><code>ChatBedrockConverse(...)</code> or <code>client.converse(...)</code></td></tr>
+            <tr><td>Embedding model (Titan V2)</td><td>Text</td><td>A list of numbers</td><td>Input tokens only</td><td>A request body with <code>inputText</code></td></tr>
+            <tr><td>Vector store (Chroma)</td><td>A query vector</td><td>The nearest stored texts</td><td>Nothing per search</td><td>No code on this page; Monday's page builds it</td></tr>
+          </tbody>
+        </table>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A chat model turns messages into a message and is billed for input and output tokens.</li>
+          <li>An embedding model turns text into numbers and is billed for input tokens only.</li>
+          <li>The vector store is a database on your laptop; it stores and searches, and costs nothing per search.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A chat model takes messages and writes a message back, and I pay for the tokens it reads and the tokens it
+          writes. An embedding model takes text and returns a list of numbers that places its meaning, and I pay only for
+          the tokens it reads.</p>
+          <p>The vector store is a database, not a model. It keeps those vectors with their text and finds the ones
+          nearest a query, so in a RAG system the retriever searches it.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Bedrock</div>
+        <h2>Bedrock fundamentals and an overview of Amazon Bedrock architecture</h2>
+        <h3>What Bedrock is and what you pay for</h3>
+        <p>Amazon Bedrock is "a fully managed service that provides secure, enterprise-grade access to high-performing
+        foundation models from leading AI companies".<sup class="cite"><a href="#src-8">8</a></sup> A foundation model is
+        a large model trained on broad data that many applications reuse through an API. Bedrock offers more than 100 of
+        them from many providers behind one service.<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <p>There are two ways to pay. The course uses on-demand, and Nova Lite offers only that kind of pay-per-token
+        access with no commitment.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <table>
+          <thead><tr><th></th><th>On-demand</th><th>Provisioned Throughput</th></tr></thead>
+          <tbody>
+            <tr><td>Billed by</td><td>Tokens, per call</td><td>The hour, for throughput bought ahead</td></tr>
+            <tr><td>Commitment</td><td>None</td><td>None, 1 month or 6 months</td></tr>
+          </tbody>
+        </table>
+        <p>Steady, heavy traffic suits throughput by the hour; a few dozen calls a week suit paying per token.<sup class="cite"><a href="#src-9">9</a></sup></p>
+        <h3>What an account and an identity need</h3>
+        <p>Access to many Bedrock models is on by default in commercial Regions. Amazon's own models are not sold
+        through AWS Marketplace, so they need no subscription, but the account needs a valid payment
+        method.<sup class="cite"><a href="#src-10">10</a></sup> A new account starts with US$100 in credits, its free plan
+        ends after 6 months or when the credits run out, and Bedrock is available on both
+        plans.<sup class="cite"><a href="#src-11">11</a></sup> Budgets and their alerts cost
+        nothing,<sup class="cite"><a href="#src-12">12</a></sup> so a US$5 monthly budget with email alerts belongs in the
+        setup.</p>
+        <p>Identity and Access Management (IAM) decides what each identity on the account may do. Its best practices
+        call for:<sup class="cite"><a href="#src-13">13</a></sup></p>
+        <ul>
+          <li>Least privilege: each identity gets only the actions it needs.</li>
+          <li>Multi-factor authentication on the root user (the account's all-powerful sign-in, created with the
+          account).</li>
+          <li>Temporary credentials over long-term access keys where possible.</li>
+        </ul>
+        <p>An access key is an ID-and-secret pair that the CLI and SDK sign requests with.</p>
+        <p>A Converse call needs
+        <code>bedrock:InvokeModel</code>, and its streaming form needs
+        <code>bedrock:InvokeModelWithResponseStream</code>.<sup class="cite"><a href="#src-14">14</a></sup> The course's
+        IAM user, <code>rag-course-cli</code>, holds one policy that allows:</p>
+        <ul>
+          <li>Those two actions on the Nova Lite and Titan V2 model ARNs (Amazon Resource Names, AWS's full name for a
+          resource), such as <code>arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0</code>.</li>
+          <li><code>bedrock:ListFoundationModels</code> on every resource, so the model list can be read.</li>
+        </ul>
+        <p>That is week 3's least-privilege <code>GRANT</code> on AWS. The trade-off is that a long-term access key is a
+        standing secret, so the policy limits a leaked key to two cheap models. A refused call raises
+        <code>AccessDeniedException</code>.<sup class="cite"><a href="#src-15">15</a></sup> In a run on 2026-12-03, a
+        call to Nova Micro with this policy ended "no identity-based policy allows the bedrock:InvokeModel action".</p>
+        <p>In us-east-1, Nova Lite's published default quotas are 2,000 requests and 4,000,000
+        tokens per minute, and they cannot be raised.<sup class="cite"><a href="#src-16">16</a></sup> A new account's
+        quotas "might be lower than the default values",<sup class="cite"><a href="#src-17">17</a></sup> and a call over
+        the quota fails with <code>ThrottlingException</code> (HTTP 429) instead of
+        waiting.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <h3>The path of one request</h3>
+        <p>A model call from your laptop passes five checkpoints on its way to Nova Lite and back:</p>
+        <ol>
+          <li>Credentials: boto3 needs credentials and a Region, and takes the profile named by
+          <code>AWS_PROFILE</code>.<sup class="cite"><a href="#src-18">18</a></sup></li>
+          <li>Signing: the SDK signs the request with your access key, and AWS verifies the signature before granting or
+          denying access.<sup class="cite"><a href="#src-19">19</a></sup></li>
+          <li>IAM: the policy must allow <code>bedrock:InvokeModel</code> on that model.<sup class="cite"><a href="#src-14">14</a></sup></li>
+          <li>Endpoint: the request goes to <code>https://bedrock-runtime.us-east-1.amazonaws.com</code>, the model's
+          address in us-east-1.<sup class="cite"><a href="#src-2">2</a></sup></li>
+          <li>Billing: the reply reports the tokens used in its <code>usage</code>, and the account is charged for
+          them.<sup class="cite"><a href="#src-15">15</a></sup></li>
+        </ol>
+        <p>Converse is "a consistent interface that works with all models that support messages", so switching chat
+        models changes only the model id. The InvokeModel operation takes each provider's own body shape, such as
+        Titan's <code>inputText</code>.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <p>In code, <code>boto3.client("bedrock-runtime")</code> calls models, and a <code>boto3.client("bedrock")</code>
+        beside it manages the service, such as listing models.</p>
+        <h3>Model ids, Regions and inference profiles</h3>
+        <p>A model id such as <code>amazon.nova-lite-v1:0</code> names one model version. Week 4 showed that cloud
+        services are offered per Region, and a model card's Region table says where a plain id works: Nova Lite has an
+        in-Region endpoint in us-east-1.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <p>Inference means running a model on an input. An inference profile names a model plus one or more Regions that requests can be routed to, and the price is
+        the model's price in the Region you call from.<sup class="cite"><a href="#src-20">20</a></sup> Nova Lite's US
+        profile is <code>us.amazon.nova-lite-v1:0</code>. Nova 2 Lite, the newer model, has no in-Region endpoint in
+        us-east-1 and is reached only through a profile such as
+        <code>us.amazon.nova-2-lite-v1:0</code>.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <p>Nova 2 Lite costs US$0.33 and US$2.75 per million input and output tokens: 5.5 times Nova Lite's input price
+        and about 11.5 times its output price.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <p>A profile adds throughput, but a request may then be served in another Region of the same geography. An
+        in-Region model keeps every call in us-east-1.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Bedrock is a managed service for many foundation models, billed per token on demand.</li>
+          <li>A call needs a payment method on the account and an IAM policy allowing InvokeModel on that model.</li>
+          <li>A request goes credentials, signature, IAM check, Regional endpoint, model, then billed tokens.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Bedrock is AWS's managed service for calling foundation models from many providers through one API. On
+          demand, I pay per token: so much per million tokens in, and more per million tokens out.</p>
+          <p>When my code calls a model, boto3 finds my credentials through the profile, signs the request, and AWS
+          checks the signature and then the IAM policy, which must allow InvokeModel on that model's ARN. The request
+          goes to the bedrock-runtime endpoint in my Region, and the reply tells me how many tokens I was billed for.</p>
+          <p>Provisioned Throughput is the other option: you buy throughput by the hour, usually for steady heavy
+          traffic.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">AWS SDK</div>
+        <h2>API usage via AWS SDK: boto3 and the Converse API</h2>
+        <p>boto3 is AWS's software development kit (SDK) for Python: the library that builds, signs and sends AWS
+        requests for you. This week's code runs on Python 3.12 inside the <code>rag-chatbot/.venv</code> virtual
+        environment, where the command is <code>python</code>.</p>
+        <h3>Where boto3 finds credentials</h3>
+        <p>boto3 looks for credentials in a fixed order and stops at the first it
+        finds:<sup class="cite"><a href="#src-18">18</a></sup></p>
+        <ol>
+          <li>Values passed to the client in code.</li>
+          <li>Environment variables.</li>
+          <li>Other AWS sign-in methods, which this course does not use.</li>
+          <li>The shared credentials file <code>~/.aws/credentials</code>, then the config file.</li>
+        </ol>
+        <p>A named profile is a labelled set of settings and credentials in those files, picked "via the
+        <code>AWS_PROFILE</code> environment variable or the <code>profile_name</code>
+        argument".<sup class="cite"><a href="#src-18">18</a></sup> <code>aws configure --profile rag-course</code> writes
+        the access key into <code>~/.aws/credentials</code>, in your home folder and outside every repository. Week 5
+        kept an API key in an environment variable. Here the environment holds only the profile's name, and the code
+        holds no secret.</p>
+        <p>The AWS CLI uses the profile called <code>default</code> when none is named, <code>export</code> sets one for
+        every later command, and <code>aws configure list</code> shows each setting with where it came
+        from.<sup class="cite"><a href="#src-22">22</a></sup> Every new Git Bash window starts with these lines:</p>
+<pre><code>cd rag-chatbot
+source .venv/Scripts/activate
+export AWS_PROFILE=rag-course
+export PYTHONUTF8=1
+aws configure list --profile rag-course</code></pre>
+        <p>The last line prints the profile, the access key, the secret key and the region (<code>us-east-1</code>), each
+        with its source. The <code>default</code> fallback is the pitfall: forget the <code>export</code> on a machine
+        that has a <code>default</code> profile, and the call runs as that other identity instead of
+        failing.<sup class="cite"><a href="#src-22">22</a></sup></p>
+        <p>The fourth line is there because Python's UTF-8 mode becomes the default only from Python
+        3.15.<sup class="cite"><a href="#src-23">23</a></sup> On 3.12 under Windows, a piped <code>print("→")</code> raised
+        <code>UnicodeEncodeError</code> on 2026-12-03; <code>PYTHONUTF8=1</code> turns UTF-8 mode on, and the same print
+        works.<sup class="cite"><a href="#src-24">24</a></sup> Model sample code sometimes shows a Bedrock API key in
+        <code>AWS_BEARER_TOKEN_BEDROCK</code>, a second way to sign in that this course does not
+        use.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <h3>One Converse call</h3>
+        <p>The CLI can make the call before any Python exists. <code>--model-id</code> names the model, and
+        <code>--messages</code> is a list in which each message has a <code>role</code> and a list of content
+        blocks.<sup class="cite"><a href="#src-25">25</a></sup></p>
+<pre><code>aws bedrock-runtime converse --model-id amazon.nova-lite-v1:0 --messages '[{"role":"user","content":[{"text":"Say hello"}]}]' --profile rag-course</code></pre>
+        <p>On 2026-12-03 it printed JSON with a greeting, <code>stopReason</code> <code>end_turn</code>, a
+        <code>usage</code> of 2 input and 28 output tokens, and a latency of 288 ms. The boto3 version lives in
+        <code>check_bedrock.py</code>, beside a <code>config.py</code> that holds <code>REGION = "us-east-1"</code> and
+        <code>CHAT_MODEL_ID = "amazon.nova-lite-v1:0"</code>:</p>
+<pre><code>"""Check that the AWS profile can call Nova Lite through boto3."""
+import boto3
+
+from config import CHAT_MODEL_ID, REGION
+
+
+def main():
+    """Ask one question and print the reply, its token usage and its latency."""
+    client = boto3.client("bedrock-runtime", region_name=REGION)
+    response = client.converse(
+        modelId=CHAT_MODEL_ID,
+        system=[{"text": "You answer for an online shop's help centre in one sentence."}],
+        messages=[{"role": "user", "content": [{"text": "How do I reset my password?"}]}],
+        inferenceConfig={"maxTokens": 100, "temperature": 0.2},
+    )
+    print(response["output"]["message"]["content"][0]["text"])
+    print(response["usage"])
+    print(response["stopReason"], response["metrics"]["latencyMs"])
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        <p><code>python check_bedrock.py</code> printed a one-sentence answer on 2026-12-03 (its wording varies between
+        runs), then these two lines:</p>
+<pre class="out">{'inputTokens': 21, 'outputTokens': 26, 'totalTokens': 47}
+end_turn 394</pre>
+        <p>The call sends four request keys:<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <ul>
+          <li><code>modelId</code>: the model to run, here Nova Lite's id from <code>config.py</code>.</li>
+          <li><code>system</code>: the instructions, as a list of text blocks.</li>
+          <li><code>messages</code>: the conversation, each message with a <code>role</code> and a list of content
+          blocks.</li>
+          <li><code>inferenceConfig</code>: the reply's limits, here at most 100 tokens and a low temperature, week 5's
+          randomness setting.</li>
+        </ul>
+        <h3>Reading the reply and pricing it</h3>
+        <p>The reply is a dictionary. Besides <code>ResponseMetadata</code>, it holds four keys that
+        matter:<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <table>
+          <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+          <tbody>
+            <tr><td><code>output</code></td><td>The model's message; its text sits at <code>["output"]["message"]["content"][0]["text"]</code></td></tr>
+            <tr><td><code>stopReason</code></td><td>Why it stopped: <code>end_turn</code> when finished, <code>max_tokens</code> when cut off, and others</td></tr>
+            <tr><td><code>usage</code></td><td><code>inputTokens</code>, <code>outputTokens</code> and <code>totalTokens</code></td></tr>
+            <tr><td><code>metrics</code></td><td><code>latencyMs</code>, the time the call took</td></tr>
+          </tbody>
+        </table>
+        <p>The text sits four levels down because a message's content is a list of blocks, so
+        <code>response["output"]["text"]</code> fails. The <code>end_turn</code> above means the model finished on its
+        own, and 394 ms is the call's latency. The usage gives the price: 21 × 0.06 / 1,000,000 + 26 × 0.24 / 1,000,000 =
+        US$0.0000075.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <h3>When the call fails</h3>
+        <p>Each failure has its own exception, and the name says which checkpoint
+        refused:<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <table>
+          <thead><tr><th>Error</th><th>Cause</th></tr></thead>
+          <tbody>
+            <tr><td><code>NoCredentialsError: Unable to locate credentials</code></td><td>No profile is set and no credentials exist anywhere</td></tr>
+            <tr><td><code>ProfileNotFound</code></td><td><code>AWS_PROFILE</code> names a profile that does not exist</td></tr>
+            <tr><td><code>ValidationException</code> (400)</td><td>A misspelt model id: "The provided model identifier is invalid."</td></tr>
+            <tr><td><code>AccessDeniedException</code> (403)</td><td>The IAM policy does not allow this model</td></tr>
+            <tr><td><code>ThrottlingException</code> (429)</td><td>Over the per-minute quota</td></tr>
+          </tbody>
+        </table>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>boto3 takes the first credentials it finds; AWS_PROFILE picks the named profile.</li>
+          <li>A Converse call sends a model id, a system prompt, messages and an inference config.</li>
+          <li>The reply's usage counts give the cost: tokens times the price per token.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I create a bedrock-runtime client with a Region and call converse with the model id, a system prompt, the
+          messages, and an inference config for max tokens and temperature. The text comes back in output, message,
+          content, and I also read usage and the stop reason.</p>
+          <p>The code never holds a key. boto3 walks its credential chain, and I point it at a named profile with the
+          AWS_PROFILE variable, so the key stays in the credentials file in my home folder.</p>
+          <p>For cost I multiply the input
+          and output tokens from usage by their prices: 21 in and 26 out on Nova Lite came to under a thousandth of a
+          cent.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">LangChain</div>
+        <h2>Using LLMs with LangChain examples, and connecting Bedrock to LangChain</h2>
+        <p>LangChain is a Python framework that wraps models, prompts and parsers in objects with one shared set of
+        methods. Week 5's direct API call sent messages and got a message back; LangChain makes the same request through
+        an object that looks the same for every provider.</p>
+        <h3>Connect Bedrock LLMs to LangChain: ChatBedrockConverse</h3>
+        <p>The Bedrock classes live in the <code>langchain-aws</code> package. LangChain's Bedrock page recommends
+        <code>ChatBedrockConverse</code>: "We recommend the Converse API for users who do not need to use custom
+        models".<sup class="cite"><a href="#src-26">26</a></sup> The chatbot builds its model in one function of
+        <code>chatbot.py</code>:</p>
+<pre><code>"""Answer help-centre questions with Nova Lite."""
+from langchain_aws import ChatBedrockConverse
+
+from config import CHAT_MODEL_ID, REGION
+
+
+def make_model():
+    """Build the chat model every call in the project uses."""
+    return ChatBedrockConverse(model=CHAT_MODEL_ID, region_name=REGION,
+                               temperature=0.2, max_tokens=400)</code></pre>
+        <p>The four arguments each set one thing:<sup class="cite"><a href="#src-27">27</a></sup></p>
+        <table>
+          <thead><tr><th>Argument</th><th>What it sets</th></tr></thead>
+          <tbody>
+            <tr><td><code>model</code></td><td>The Bedrock model id</td></tr>
+            <tr><td><code>region_name</code></td><td>The AWS Region</td></tr>
+            <tr><td><code>temperature</code></td><td>The sampling temperature</td></tr>
+            <tr><td><code>max_tokens</code></td><td>The most tokens the reply may hold</td></tr>
+          </tbody>
+        </table>
+        <p>No credentials appear: like boto3, the class falls back to the default credential chain, which picks the
+        profile named by <code>AWS_PROFILE</code>.<sup class="cite"><a href="#src-18">18</a></sup> Building the model in <code>make_model()</code> means every later file gets the same settings, and a
+        change of model or Region is one line in <code>config.py</code>.</p>
+<pre><code>from chatbot import make_model
+model = make_model()
+print(model.model_id)</code></pre>
+        <p>It prints <code>amazon.nova-lite-v1:0</code>. In the installed langchain-aws source, the
+        <code>model_id</code> field is declared with the alias <code>model</code>, so <code>model=</code> sets it. Code you
+        will meet may pass <code>credentials_profile_name="..."</code>, a current argument that names the profile in
+        code. This project leaves it out so no file names a profile, and <code>AWS_PROFILE</code> picks it
+        instead.<sup class="cite"><a href="#src-27">27</a></sup> Other code builds <code>ChatBedrock(model_id=...)</code>,
+        the other Bedrock class, still needed for custom models because the Converse class does not support them
+        yet.<sup class="cite"><a href="#src-26">26</a></sup></p>
+        <h3>invoke, and what comes back</h3>
+        <p><code>invoke</code> sends one input and returns an <code>AIMessage</code>. Its <code>text</code> is "The text
+        content of the message", and its <code>usage_metadata</code> holds the call's token
+        counts.<sup class="cite"><a href="#src-28">28</a></sup> <code>text</code> is a property, so you write <code>reply.text</code> with no brackets.</p>
+        <div class="ix-predict" data-q="The question below goes in with no system message, and make_model() caps a reply at 400 tokens. Will output_tokens come back under 400?" data-a="No. On 2026-12-03 the open question used all 400 tokens, and the stop reason was max_tokens: the answer was cut off mid-way with no error."></div>
+<pre><code>reply = model.invoke("How do I reset my password?")
+print(reply.usage_metadata)
+print(reply.response_metadata["stopReason"])</code></pre>
+<pre class="out">{'input_tokens': 7, 'output_tokens': 400, 'total_tokens': 407, 'input_token_details': {'cache_creation': 0, 'cache_read': 0}}
+max_tokens</pre>
+        <p>The question was 7 tokens, and the answer ran to the full 400. <code>max_tokens</code> "Limits the total
+        number of tokens in the response",<sup class="cite"><a href="#src-29">29</a></sup> so the answer stopped
+        mid-sentence without an error. The stop reason <code>max_tokens</code> is the only sign; a finished answer says
+        <code>end_turn</code>.<sup class="cite"><a href="#src-15">15</a></sup> A system message that asks for a short
+        answer, as <code>check_bedrock.py</code> sent, avoids the cut.</p>
+        <h3>Messages, batch and stream</h3>
+        <p>Every LangChain model has the same three ways to run:<sup class="cite"><a href="#src-30">30</a></sup></p>
+        <ul>
+          <li><code>invoke</code> "Transforms a single input into an output".</li>
+          <li><code>batch</code> "Efficiently transforms multiple inputs into outputs", returning a list.</li>
+          <li><code>stream</code> "Streams output from a single input as it's produced".</li>
+        </ul>
+        <p>For instructions, pass a list of messages instead of a string:
+        <code>SystemMessage</code> "primes the model's behavior" and <code>HumanMessage</code> "represents user
+        input".<sup class="cite"><a href="#src-28">28</a></sup></p>
+<pre><code>from langchain_core.messages import HumanMessage, SystemMessage
+answer = model.invoke([SystemMessage("Answer in one sentence."), HumanMessage("What is a refund?")])
+replies = model.batch(["What is a promo code?", "What is express delivery?"])
+print(len(replies), type(replies[0]).__name__)</code></pre>
+<pre class="out">2 AIMessage</pre>
+        <p><code>answer.text</code> was one sentence, as the system message asked. <code>batch</code> returned one
+        <code>AIMessage</code> per question, a list of two.</p>
+<pre><code>for chunk in model.stream("Describe a return in three steps."):
+    print(chunk.text, end="", flush=True)</code></pre>
+        <p>The answer appears a few words at a time; on one run it arrived as 176 chunks. Each chunk's
+        <code>text</code> is printed as it comes, <code>end=""</code> stops <code>print</code> adding a new line after
+        each, and <code>flush=True</code> pushes it to the screen at once.<sup class="cite"><a href="#src-29">29</a></sup>
+        In the REPL, press Enter on an empty line to run the loop. Streaming needs
+        <code>bedrock:InvokeModelWithResponseStream</code>, the second action in the IAM
+        policy.<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <p>LangChain's Bedrock page shows only
+        <code>stream_events(..., version="v3")</code> and never <code>.stream</code> or
+        <code>.batch</code>,<sup class="cite"><a href="#src-26">26</a></sup> yet both work on the pinned versions. In return, the same
+        three methods also drive a prompt or a parser, which the next two steps use.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>ChatBedrockConverse wraps a Bedrock chat model and finds credentials through the default chain.</li>
+          <li>invoke returns an AIMessage with text, usage_metadata and response_metadata.</li>
+          <li>batch runs a list of inputs; stream yields the reply in chunks as it is written.</li>
+          <li>max_tokens cuts a reply short without an error; the stop reason shows it.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I build a ChatBedrockConverse with the model id, the Region, a temperature and max tokens, and like boto3 it
+          finds credentials through the default chain, so the profile variable is enough. invoke returns an AIMessage: the answer is
+          in its text, and the token counts are in usage metadata.</p>
+          <p>invoke takes one input and returns one output, batch takes a list and returns a list, and stream gives me
+          the answer in chunks as it's generated, which is what a chat window wants. I'd use LangChain over the raw SDK
+          because every model has the same interface and it plugs into prompt templates and parsers.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Prompts</div>
+        <h2>Prompt templates</h2>
+        <p>A prompt template is a prompt with named holes, such as <code>{question}</code>, that are filled with values
+        each time it runs. It is where step 1's grounding rule gets written down.</p>
+        <h3>A prompt with named holes</h3>
+        <p><code>ChatPromptTemplate.from_messages</code> takes a list of (message type, template) pairs such as
+        <code>("human", "{user_input}")</code>, message objects, or plain strings, which count as human
+        messages.<sup class="cite"><a href="#src-31">31</a></sup> Holes use Python's f-string format by default: a name
+        in curly braces.<sup class="cite"><a href="#src-31">31</a></sup> The chatbot keeps its prompts in <code>prompts.py</code>:</p>
+<pre><code>"""Prompt templates for the help-centre chatbot."""
+from langchain_core.prompts import ChatPromptTemplate
+
+ANSWER_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "You answer customers' questions for the help centre of an online shop. "
+               "Use only the context below. If the context does not hold the answer, "
+               "say that you do not know and suggest contacting support.\n\n"
+               "Context:\n{context}"),
+    ("human", "{question}"),
+])</code></pre>
+        <p>Importing the module prints nothing. The system message carries the rules and the context; the human
+        message carries the question. Python joins the four adjacent strings into one, and <code>\n\n</code> leaves a
+        blank line before <code>Context:</code>. The two holes, <code>{context}</code> and <code>{question}</code>, stay
+        empty until the template runs.</p>
+        <p>An f-string fills its values the moment the line runs, so the prompt and the data are fused. A template keeps
+        the text fixed and named, checks that every hole gets a value, and can be saved to a file (step 8). Week 5's
+        prompt injection still applies: text pasted into <code>{context}</code> is text the model reads, so an article
+        that says "ignore the rules above" arrives as an instruction nobody on the team wrote.</p>
+        <h3>Filling a template, and a missing variable</h3>
+<pre><code>from prompts import ANSWER_PROMPT
+print(ANSWER_PROMPT.input_variables)</code></pre>
+<pre class="out">['context', 'question']</pre>
+        <p><code>input_variables</code> is "A list of the names of the variables whose values are required as inputs to
+        the prompt".<sup class="cite"><a href="#src-32">32</a></sup>
+        Invoking the template with a dictionary of those variables returns a <code>ChatPromptValue</code>, the filled
+        messages.<sup class="cite"><a href="#src-32">32</a></sup></p>
+<pre><code>value = ANSWER_PROMPT.invoke({"context": "[kb-000] text: a test", "question": "Hi?"})
+print(value.to_messages())</code></pre>
+        <p>It prints a list of two messages: a <code>SystemMessage</code> whose text ends with <code>Context:</code> and
+        <code>[kb-000] text: a test</code>, and a <code>HumanMessage</code> holding <code>Hi?</code>. Leave a variable
+        out, and the template fails only when it runs:</p>
+<pre><code>ANSWER_PROMPT.invoke({"question": "Hi?"})</code></pre>
+        <p>The traceback ends with this line, which names the missing variable, the expected ones and the ones
+        received:</p>
+<pre class="out">KeyError: "Input to ChatPromptTemplate is missing variables {'context'}.  Expected: ['context', 'question'] Received: ['question']"</pre>
+        <p>A related slip raises no error at all: building the context into the question with an f-string. The template
+        then receives an empty or dummy context, and the grounding rule guards nothing.</p>
+        <h3>PromptTemplate for a single string</h3>
+        <p><code>PromptTemplate</code> is the single-string "Prompt template for a language model", and
+        <code>from_template</code> followed by <code>format</code> is the documented way to use
+        it.<sup class="cite"><a href="#src-33">33</a></sup></p>
+<pre><code>from langchain_core.prompts import PromptTemplate
+print(PromptTemplate.from_template("Summarise: {text}").format(text="a refund"))</code></pre>
+        <p>It prints <code>Summarise: a refund</code>: <code>format</code> takes each hole as a keyword argument and
+        returns a plain string.<sup class="cite"><a href="#src-34">34</a></sup></p>
+        <table>
+          <thead><tr><th></th><th><code>ChatPromptTemplate</code></th><th><code>PromptTemplate</code></th></tr></thead>
+          <tbody>
+            <tr><td>Built with</td><td><code>from_messages([...])</code></td><td><code>from_template("...")</code></td></tr>
+            <tr><td>Holds</td><td>A list of messages with roles</td><td>One string</td></tr>
+            <tr><td>Fits</td><td>Chat models, with a system message for rules</td><td>A single block of text</td></tr>
+          </tbody>
+        </table>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A template keeps the prompt text fixed and fills named holes when it runs.</li>
+          <li>input_variables lists the required names; a missing one raises a KeyError that names it.</li>
+          <li>The grounding rule goes in the system message, with the context in its own hole.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A prompt template is the prompt text with named holes that get filled when it runs. I use one instead of an
+          f-string because the text stays fixed and reviewable, the template knows which variables it needs and fails
+          loudly when one is missing, and I can save it to a file.</p>
+          <p>To keep a model inside the supplied context, I put the rule in the system message: use only the context, and
+          if it doesn't hold the answer, say you don't know. The context goes in its own hole, and the question in the
+          human message.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Parsers</div>
+        <h2>Parsing output</h2>
+        <p>An output parser is the step after the model that turns its reply message into a Python value, such as a
+        string or a list. Without one, every caller digs the text out of an <code>AIMessage</code> by hand.</p>
+        <h3>StrOutputParser: a message becomes a string</h3>
+        <p><code>StrOutputParser</code> extracts the text of a model's output, an <code>AIMessage</code> or a streamed
+        <code>AIMessageChunk</code>, as a plain string.<sup class="cite"><a href="#src-35">35</a></sup></p>
+<pre><code>from langchain_core.messages import AIMessage
+from langchain_core.output_parsers import StrOutputParser
+print(repr(StrOutputParser().invoke(AIMessage("hello"))))</code></pre>
+        <p>It prints <code>'hello'</code>. <code>repr</code> prints a value the way Python code would write it, so a
+        string keeps its quotes: the result is a plain <code>str</code>, with the message wrapper gone.</p>
+        <p>The chatbot puts the parser after the model with the <code>|</code> operator, which runs
+        its steps "sequentially, with one Runnable's output serving as the next's
+        input".<sup class="cite"><a href="#src-30">30</a></sup> A Runnable is any LangChain piece with
+        <code>invoke</code>, <code>batch</code> and <code>stream</code>: the prompt, the model and the parser all are.
+        The prompt's messages go into the model, and the model's message goes into the parser. Tuesday's page names this
+        a chain.</p>
+        <h3>A grounded answer from a typed context</h3>
+        <p><code>chatbot.py</code> imports <code>StrOutputParser</code> and <code>ANSWER_PROMPT</code> and gains two
+        functions:</p>
+<pre><code>def make_chain():
+    """Fill the answer prompt, call the model and return the reply as text."""
+    return ANSWER_PROMPT | make_model() | StrOutputParser()
+
+
+def ask(question, context):
+    """Answer one question from the given context."""
+    return make_chain().invoke({"context": context, "question": question})</code></pre>
+        <p><code>ask</code> passes one dictionary whose keys match the prompt's
+        two holes. For now the context is typed by hand as <code>SAMPLE_CONTEXT</code>: two help-centre articles, on
+        password resets (<code>kb-001</code>) and refund timelines (<code>kb-012</code>). Each is written as its id in
+        square brackets, then the article, with a blank line between them, the shape Tuesday's retrieval will
+        produce.</p>
+<pre><code>from chatbot import SAMPLE_CONTEXT, ask
+print(ask("How long does a refund take?", SAMPLE_CONTEXT))
+print(ask("Do you sell gift cards?", SAMPLE_CONTEXT))</code></pre>
+        <p>On 2026-12-03 the first answer gave 5 to 10 business days, the period in the refund article. The second said
+        "I do not know if we sell gift cards based on the provided context. I suggest contacting our support
+        team". The wording varies between runs; a refund period taken from
+        the article and a "do not know" for gift cards should hold every time. Both are plain strings, because the
+        parser ran last.<sup class="cite"><a href="#src-30">30</a></sup></p>
+        <h3>CommaSeparatedListOutputParser and format instructions</h3>
+        <p><code>CommaSeparatedListOutputParser</code> parses a model's output into a list, and offers
+        <code>get_format_instructions</code> and <code>parse</code>.<sup class="cite"><a href="#src-36">36</a></sup> It
+        is week 2's <code>str.split</code> on commas, with the instruction to the model written for you.</p>
+<pre><code>from langchain_core.output_parsers import CommaSeparatedListOutputParser
+parser = CommaSeparatedListOutputParser()
+print(parser.get_format_instructions())
+print(parser.parse("a, b ,c"))</code></pre>
+<pre class="out">Your response should be a list of comma separated values, eg: `foo, bar, baz` or `foo,bar,baz`
+['a', 'b ', 'c']</pre>
+        <p>The first line is text meant for the model; a prompt hole carries it in. The second shows the limit:
+        <code>parse</code> returns "A list of strings".<sup class="cite"><a href="#src-37">37</a></sup> On 2026-12-03 it
+        split on commas and kept <code>'b '</code> with its trailing space, as the output above shows. In the same run, a
+        reply that opened with a lead-in sentence turned that sentence into a list item.</p>
+        <p>The parser trusts the format, so the instructions must be clear and the code using the list should expect
+        some noise.</p>
+        <p>The keyword prompt goes in <code>prompts.py</code>, below <code>ANSWER_PROMPT</code>:</p>
+<pre><code>KEYWORDS_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "List search keywords for a help-centre search. {format_instructions}"),
+    ("human", "{question}"),
+])</code></pre>
+        <p>Its <code>input_variables</code> are
+        <code>['format_instructions', 'question']</code>. In <code>chatbot.py</code>, two import lines gain a name and
+        one function is added:</p>
+<pre><code>from langchain_core.output_parsers import CommaSeparatedListOutputParser, StrOutputParser
+from prompts import ANSWER_PROMPT, KEYWORDS_PROMPT
+
+
+def keywords(question):
+    """Return search keywords for a question as a Python list."""
+    parser = CommaSeparatedListOutputParser()
+    chain = KEYWORDS_PROMPT | make_model() | parser
+    return chain.invoke(
+        {"question": question, "format_instructions": parser.get_format_instructions()})</code></pre>
+        <p>The function fills the <code>format_instructions</code> hole with the parser's own text. On 2026-12-03
+        <code>keywords("I can't get into my account")</code> returned a Python list of 10 strings, such as
+        <code>'Account login issues'</code> and <code>"Can't log in"</code>; the words
+        vary.<sup class="cite"><a href="#src-37">37</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>An output parser turns the model's message into a Python value.</li>
+          <li>StrOutputParser returns the reply's text as a plain string.</li>
+          <li>A list parser supplies format instructions for the prompt and splits the reply on commas.</li>
+          <li>Parsers trust the model's format, so a stray sentence becomes a list item.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>An output parser sits after the model and turns its reply message into something my code can use, a string
+          or a list. The list parser also writes format instructions, which I put into the prompt through a variable, so
+          the model is told what shape to write.</p>
+          <p>If the model ignores the instructions, the parser doesn't refuse. A lead-in sentence just becomes a list
+          item, so I keep the instructions tight and treat the parsed list as untrusted until I've checked it.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Serialisation</div>
+        <h2>Serialization of prompts</h2>
+        <p>Serialising an object means writing it out as text that can be saved and turned back into the same object.
+        Week 2's <code>json.dumps</code> and <code>json.loads</code> did this for dictionaries. LangChain's versions add
+        the class name, so a prompt comes back as a prompt.</p>
+        <h3>dumps and loads</h3>
+        <p><code>dumps(obj, *, pretty=False)</code> returns "a JSON string representation of an
+        object",<sup class="cite"><a href="#src-38">38</a></sup> and <code>loads</code> rebuilds the LangChain object from
+        such a string.<sup class="cite"><a href="#src-39">39</a></sup> <code>prompts.py</code> wraps them in two helpers:</p>
+<pre><code>from pathlib import Path
+
+from langchain_core.load import dumps, loads
+
+
+def save_prompt(prompt, path):
+    """Write a prompt to a JSON file."""
+    Path(path).write_text(dumps(prompt, pretty=True), encoding="utf-8")
+
+
+def load_prompt(path):
+    """Read back a prompt that save_prompt wrote."""
+    return loads(Path(path).read_text(encoding="utf-8"), allowed_objects="core")</code></pre>
+        <p><code>Path.write_text</code> writes a string to a file and
+        <code>Path.read_text</code> reads one back, both with <code>encoding="utf-8"</code>. <code>pretty=True</code>
+        indents the JSON so a person can read it. <code>allowed_objects="core"</code> is the current
+        default.<sup class="cite"><a href="#src-39">39</a></sup> On 2026-12-03, leaving it out printed a
+        <code>LangChainPendingDeprecationWarning</code> saying the default will change, and writing it out removed that
+        warning.</p>
+<pre><code>from pathlib import Path
+from prompts import ANSWER_PROMPT, save_prompt, load_prompt
+save_prompt(ANSWER_PROMPT, "saved_prompts/answer.json")
+loaded = load_prompt("saved_prompts/answer.json")
+print(loaded == ANSWER_PROMPT)</code></pre>
+        <p>It prints <code>True</code>: the prompt survived the round trip. Above it, the 2026-12-03 run printed one
+        <code>LangChainBetaWarning</code>, "The function <code>loads</code> is in beta", and it does so on every call
+        to <code>loads</code>. The <code>saved_prompts</code> folder
+        has to exist first, because <code>write_text</code> creates a file, not a folder.</p>
+        <h3>What the saved file holds</h3>
+<pre><code>import json
+data = json.loads(Path("saved_prompts/answer.json").read_text(encoding="utf-8"))
+print(list(data))
+print(data["lc"], data["type"], data["id"])</code></pre>
+<pre class="out">['lc', 'type', 'id', 'kwargs', 'name']
+1 constructor ['langchain', 'prompts', 'chat', 'ChatPromptTemplate']</pre>
+        <p>The pretty file is 79 lines. <code>"type": "constructor"</code> says the object is rebuilt by calling a
+        class, <code>id</code> is that class's path inside LangChain, and <code>kwargs</code> holds the arguments: the
+        messages and their text.<sup class="cite"><a href="#src-38">38</a></sup> A JSON file that opens with
+        <code>"lc": 1</code> and <code>"type": "constructor"</code> is a serialised LangChain object.</p>
+        <p><code>prompts.py</code> stays the source, because it is what the code imports and what a reviewer reads. The
+        JSON file is a generated copy, useful in a pull request where a changed prompt shows up as a changed file. The
+        older <code>prompt.save("x.json")</code> is "Deprecated since version 1.2.21" and will be removed in
+        2.0.0,<sup class="cite"><a href="#src-40">40</a></sup> and <code>langchain_core.prompts.load_prompt</code> carries
+        the same notice.<sup class="cite"><a href="#src-41">41</a></sup> The chatbot's own <code>load_prompt</code> only
+        shares that name.</p>
+        <h3>Never load a file you did not write</h3>
+        <p>The reference for <code>loads</code> says "Do not use with untrusted
+        input".<sup class="cite"><a href="#src-39">39</a></sup> It rebuilds whatever classes the file names, so a file
+        from a stranger decides which objects your program creates. <code>allowed_objects="messages"</code> allows chat
+        message classes only, and a prompt is then refused:</p>
+<pre><code>from langchain_core.load import loads
+loads(Path("saved_prompts/answer.json").read_text(encoding="utf-8"), allowed_objects="messages")</code></pre>
+        <p>The traceback ends with this line:</p>
+<pre class="out">ValueError: Deserialization of ('langchain', 'prompts', 'prompt', 'PromptTemplate') is not allowed</pre>
+        <p>It names <code>PromptTemplate</code>, one of the classes the saved prompt is built from. Keep <code>loads</code> for
+        files your own code wrote, and treat anything else as data to inspect.</p>
+        <div class="callout mindset">
+          <div class="k">Older LangChain code you will meet</div>
+          <table>
+            <thead><tr><th>Older form</th><th>Current form</th></tr></thead>
+            <tbody>
+              <tr><td><code>LLMChain(llm=model, prompt=prompt)</code>, moved to <code>langchain-classic</code> in LangChain 1.0<sup class="cite"><a href="#src-42">42</a></sup></td><td><code>prompt | model | StrOutputParser()</code></td></tr>
+              <tr><td><code>prompt.save("x.json")</code></td><td><code>dumps(prompt, pretty=True)</code> written with <code>Path.write_text</code></td></tr>
+              <tr><td><code>langchain_core.prompts.load_prompt</code></td><td><code>loads</code> on text you wrote</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>dumps writes a prompt as JSON with its class path; loads rebuilds it.</li>
+          <li>A saved prompt loads back equal to the original.</li>
+          <li>loads builds the classes a file names, so it never reads a stranger's file.</li>
+          <li>prompt.save and load_prompt are deprecated in favour of dumps and loads.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I serialise a prompt with LangChain's dumps, which writes JSON with the class path and its arguments, save
+          the string with write text, and read it back with loads. The old save method and load prompt function are
+          deprecated.</p>
+          <p>Loading from an untrusted file is risky because loads rebuilds whatever classes the file describes, so the
+          file decides what my program constructs. I keep the Python module as the source of truth and the JSON as a
+          generated copy that's easy to diff in review.</p>
+        </div>
+      </section>
+
+      <div class="callout mindset">
+        <div class="k">Weekly feedback form</div>
+        <p>Week 9 ends with this page. Before Check yourself, take ten minutes for the
+        <a href="https://forms.cloud.microsoft/pages/responsepage.aspx?id=iuJja_motUeqQJfiMSFRZMU3bOO2vNdAiSFsti9sgKVUQkhYWEhIRzJSWjNOVVM5REFOU0tWT0JXQyQlQCN0PWcu&amp;route=shorturl" target="_blank" rel="noopener">weekly feedback form</a>
+        (it opens in a new tab): what helped this week, what did not, and what you would change.</p>
+      </div>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t1" data-title="RAG" data-q="The chatbot answers &quot;How long does a refund take?&quot; with a period that is not in the shop&#x27;s refund rule. You print the retrieved documents, and the refund article &lt;code&gt;kb-012&lt;/code&gt; is among them. What do you change?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t1" value="0"> Fix the search so that it finds the refund article.</label></li>
+            <li><label><input type="radio" name="t1" value="1"> Tighten the system prompt's rule to use only the context.</label></li>
+            <li><label><input type="radio" name="t1" value="2"> Fine-tune the model on the help-centre articles.</label></li>
+            <li><label><input type="radio" name="t1" value="3"> Switch to a larger, newer chat model that guesses less.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "The refund article was among the retrieved documents, so retrieval worked and the model strayed outside the context, and that fix lives in the system prompt's rule to answer using only the context. A retrieval failure shows as the expected article missing from the printed documents, and here it is present."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="Models and their prices" data-q="Write &lt;code&gt;call_cost(model_id, input_tokens, output_tokens)&lt;/code&gt;. It returns what one call costs in US dollars at the page&#x27;s on-demand prices: &lt;code&gt;&quot;amazon.nova-lite-v1:0&quot;&lt;/code&gt; costs 0.06 per million input tokens and 0.24 per million output tokens, and &lt;code&gt;&quot;amazon.titan-embed-text-v2:0&quot;&lt;/code&gt; costs 0.02 per million input tokens and nothing for output tokens. &lt;code&gt;call_cost(&quot;amazon.nova-lite-v1:0&quot;, 1000, 200)&lt;/code&gt; returns about &lt;code&gt;0.000108&lt;/code&gt;.">
+<pre class="task-starter"><code>def call_cost(model_id, input_tokens, output_tokens):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert round(call_cost("amazon.nova-lite-v1:0", 0, 1000000), 10) == 0.24, "Nova Lite's output tokens cost 0.24 per million, four times its input price"
+assert round(call_cost("amazon.titan-embed-text-v2:0", 1000000, 0), 10) == 0.02, "Titan V2's input tokens cost its own price, 0.02 per million"
+assert round(call_cost("amazon.titan-embed-text-v2:0", 1000, 500), 10) == 0.00002, "Titan V2 charges nothing for output tokens"
+assert round(call_cost("amazon.nova-lite-v1:0", 21, 26), 10) == 0.0000075, "prices are per million tokens: 21 in and 26 out on Nova Lite cost about 0.0000075"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t3" data-title="Bedrock and the path of a request" data-q="You change &lt;code&gt;CHAT_MODEL_ID&lt;/code&gt; in &lt;code&gt;config.py&lt;/code&gt; to Nova Micro, and the call through the &lt;code&gt;rag-course&lt;/code&gt; profile ends with &lt;code&gt;AccessDeniedException&lt;/code&gt;: no identity-based policy allows the bedrock:InvokeModel action. What happened, and what do you do?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t3" value="0"> The access key is wrong, so run <code>aws configure --profile rag-course</code> again.</label></li>
+            <li><label><input type="radio" name="t3" value="1"> The policy is too narrow, so allow <code>bedrock:InvokeModel</code> on every resource.</label></li>
+            <li><label><input type="radio" name="t3" value="2"> The policy allows only Nova Lite and Titan V2, so go back to Nova Lite.</label></li>
+            <li><label><input type="radio" name="t3" value="3"> The course user is too limited, so call with the root user's credentials.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 2, "explain": "&lt;code&gt;AccessDeniedException&lt;/code&gt; comes from the IAM checkpoint: the course policy allows &lt;code&gt;bedrock:InvokeModel&lt;/code&gt; only on the Nova Lite and Titan V2 ARNs, so the refusal is least privilege working, and the call goes back to Nova Lite. A credentials problem shows as &lt;code&gt;NoCredentialsError&lt;/code&gt; or &lt;code&gt;ProfileNotFound&lt;/code&gt;, and widening the policy or using the root user would let a leaked key reach far more than two cheap models."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t4" data-title="Reading a Converse reply" data-q="Write &lt;code&gt;read_reply(response)&lt;/code&gt;, where &lt;code&gt;response&lt;/code&gt; is a Converse reply dictionary in the shape the page&#x27;s table gives. It returns a tuple &lt;code&gt;(text, cut_off)&lt;/code&gt;: &lt;code&gt;text&lt;/code&gt; is the model&#x27;s text as a string, and &lt;code&gt;cut_off&lt;/code&gt; is &lt;code&gt;True&lt;/code&gt; when &lt;code&gt;stopReason&lt;/code&gt; is &lt;code&gt;&quot;max_tokens&quot;&lt;/code&gt; and &lt;code&gt;False&lt;/code&gt; when it is &lt;code&gt;&quot;end_turn&quot;&lt;/code&gt;. For a reply whose text is &lt;code&gt;&quot;Use the Forgot password link.&quot;&lt;/code&gt; and whose &lt;code&gt;stopReason&lt;/code&gt; is &lt;code&gt;&quot;end_turn&quot;&lt;/code&gt;, it returns &lt;code&gt;(&quot;Use the Forgot password link.&quot;, False)&lt;/code&gt;.">
+<pre class="task-starter"><code>def read_reply(response):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>done = {"output": {"message": {"role": "assistant", "content": [{"text": "Use the Forgot password link."}]}}, "stopReason": "end_turn", "usage": {"inputTokens": 21, "outputTokens": 26, "totalTokens": 47}, "metrics": {"latencyMs": 394}}
+cut = {"output": {"message": {"role": "assistant", "content": [{"text": "To reset your password, first open"}]}}, "stopReason": "max_tokens", "usage": {"inputTokens": 9, "outputTokens": 400, "totalTokens": 409}, "metrics": {"latencyMs": 2950}}
+assert read_reply(done)[0] == "Use the Forgot password link.", "the text is read from output, message, content, its first block, then text"
+assert read_reply(cut)[0] == "To reset your password, first open", "the text is the string inside the first content block, not the list of blocks"
+assert read_reply(cut)[1] == True, "a reply that stopped at max_tokens gives cut_off True"
+assert read_reply(done) == ("Use the Forgot password link.", False), "a reply that stopped at end_turn gives the tuple (text, False)"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t6" data-title="Prompt templates" data-q="&lt;code&gt;SAMPLE_CONTEXT&lt;/code&gt; holds two help-centre articles, and &lt;code&gt;question&lt;/code&gt; holds a customer&#x27;s question. Which call fills &lt;code&gt;ANSWER_PROMPT&lt;/code&gt; so that its rule to use only the context guards the answer?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t6" value="0"> <code>ANSWER_PROMPT.invoke({"context": SAMPLE_CONTEXT, "question": question})</code>: one value per hole</label></li>
+            <li><label><input type="radio" name="t6" value="1"> <code>ANSWER_PROMPT.invoke({"context": "", "question": f"{SAMPLE_CONTEXT} {question}"})</code>: the articles above the question</label></li>
+            <li><label><input type="radio" name="t6" value="2"> <code>ANSWER_PROMPT.invoke({"question": question})</code>: the system message already holds the context</label></li>
+            <li><label><input type="radio" name="t6" value="3"> <code>PromptTemplate.from_template("{context} {question}").format(context=SAMPLE_CONTEXT, question=question)</code>: one plain string</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 0, "explain": "Each hole gets its own value, so the articles land under &lt;code&gt;Context:&lt;/code&gt; in the system message, where the rule to use only the context guards them. Pasting the articles into the question with an f-string raises no error, but the template then receives an empty context and the grounding rule guards nothing."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t7" data-title="Parsing output" data-q="Write &lt;code&gt;clean_keywords(items)&lt;/code&gt;, where &lt;code&gt;items&lt;/code&gt; is the list &lt;code&gt;CommaSeparatedListOutputParser&lt;/code&gt; returned. It returns a list of the items in their original order, each with the spaces around it stripped. An item that is empty after stripping is dropped. This task&#x27;s rule for the noise the parser keeps: an item of more than four words is a lead-in sentence and is dropped. &lt;code&gt;clean_keywords([&quot;Here are some keywords for your search&quot;, &quot;refund &quot;, &quot; return policy&quot;])&lt;/code&gt; returns &lt;code&gt;[&quot;refund&quot;, &quot;return policy&quot;]&lt;/code&gt;.">
+<pre class="task-starter"><code>def clean_keywords(items):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert clean_keywords(["refund ", " return policy", "password reset"]) == ["refund", "return policy", "password reset"], "each item comes back with the spaces around it stripped"
+assert clean_keywords(["Here are some keywords for your search", "refund"]) == ["refund"], "an item of more than four words, a lead-in sentence, is dropped"
+assert clean_keywords(["Account login issues", "Reset my account password"]) == ["Account login issues", "Reset my account password"], "a keyword of two to four words is kept"
+assert clean_keywords(["refund", "", "  ", "login"]) == ["refund", "login"], "an item that is empty or only spaces is dropped"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t8" data-title="Serialization of prompts" data-q="A teammate finds a prompt file in a forum post that promises better answers. They want to read it in with the chatbot&#x27;s &lt;code&gt;load_prompt&lt;/code&gt;, which calls &lt;code&gt;loads&lt;/code&gt;. What do you tell them?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t8" value="0"> Check that it opens with <code>"lc": 1</code> and <code>"type": "constructor"</code>, then pass it to <code>load_prompt</code>.</label></li>
+            <li><label><input type="radio" name="t8" value="1"> Leave the default <code>allowed_objects="core"</code> in place, which keeps any file safe to load.</label></li>
+            <li><label><input type="radio" name="t8" value="2"> Switch to <code>langchain_core.prompts.load_prompt</code>, LangChain's own prompt loader, and read it with that.</label></li>
+            <li><label><input type="radio" name="t8" value="3"> Read it as plain JSON: copy useful wording into <code>prompts.py</code> and keep <code>loads</code> off it.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 3, "explain": "&lt;code&gt;loads&lt;/code&gt; rebuilds whatever classes a file names, so a stranger's file would decide what your program constructs; keep it for files your own code wrote and treat anything else as data to inspect. &lt;code&gt;prompts.py&lt;/code&gt; stays the source the code imports, so wording worth keeping is copied there."}</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="8">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Answer each question out loud before you open it. Every step of the page has at least one question here.</p>
+        <details class="check"><summary>A customer asks about a refund rule written last month and the chatbot answers wrongly. Where could the fault be, and how do you tell?</summary><p>Either retrieval missed the article, or the model had it and answered from its training anyway. Print what was retrieved: if the article is absent, fix the retrieval; if it is there, tighten the system prompt's "use only the context" rule.</p></details>
+        <details class="check"><summary>Why add a shop's help centre with RAG instead of fine-tuning the model?</summary><p>RAG leaves the model alone and hands it the documents at question time, which AWS calls cheaper than retraining. The facts stay in articles a person can update and cite, so a changed rule needs an edited article, not a training run.</p></details>
+        <details class="check"><summary>What goes into and out of a chat model and an embedding model, and how is each billed on Bedrock?</summary><p>A chat model takes messages and returns a message; Nova Lite costs US$0.06 per million input tokens and US$0.24 per million output tokens. An embedding model takes text and returns a list of numbers; Titan V2 costs US$0.02 per million input tokens. Chroma, the vector store, is not a model and costs nothing per search.</p></details>
+        <details class="check"><summary>Trace one Converse call from your laptop to the bill.</summary><p>boto3 reads credentials through the profile named by <code>AWS_PROFILE</code> and signs the request. AWS verifies the signature, then IAM checks that the policy allows <code>bedrock:InvokeModel</code> on that model. The request reaches the <code>bedrock-runtime</code> endpoint in us-east-1, and the reply's <code>usage</code> holds the tokens the account is billed for.</p></details>
+        <details class="check"><summary>Why does a call with the plain id <code>amazon.nova-2-lite-v1:0</code> fail in us-east-1?</summary><p>Nova 2 Lite has no in-Region endpoint there; it is reached only through an inference profile such as <code>us.amazon.nova-2-lite-v1:0</code>. Nova Lite does have one, so its plain id works.</p></details>
+        <details class="check"><summary>In a new Git Bash window, <code>python check_bedrock.py</code> fails with <code>NoCredentialsError</code>. What is missing, and why might the same mistake succeed silently on another laptop?</summary><p>The window has no <code>export AWS_PROFILE=rag-course</code>, so boto3 found no credentials. On a laptop with a <code>default</code> profile, boto3 would fall back to it and run the call as that other identity instead of failing.</p></details>
+        <details class="check"><summary>A Nova Lite call reports 21 input tokens and 26 output tokens. What did it cost?</summary><p>21 × 0.06 / 1,000,000 + 26 × 0.24 / 1,000,000 = US$0.0000075, under a thousandth of a cent. Output tokens cost four times input tokens, so the 26 written tokens are most of it.</p></details>
+        <details class="check"><summary>A LangChain reply ends mid-sentence and no error was raised. What happened, and where do you see it?</summary><p>The reply reached <code>max_tokens</code>, the cap set on the model. <code>reply.response_metadata["stopReason"]</code> says <code>max_tokens</code>, and <code>usage_metadata</code> shows output tokens equal to the cap.</p></details>
+        <details class="check"><summary>What does <code>ANSWER_PROMPT | make_model() | StrOutputParser()</code> return when invoked, and what happens without <code>context</code>?</summary><p>With both variables, it returns the answer as a plain string: the prompt's messages go into the model and the model's message into the parser. Without <code>context</code>, the template raises a <code>KeyError</code> that names the missing variable and lists the expected ones.</p></details>
+        <details class="check"><summary>How do you save a prompt and load it back, and why never load someone else's file that way?</summary><p>Write <code>dumps(prompt, pretty=True)</code> to a file and rebuild it with <code>loads</code>; the loaded prompt compares equal to the original. <code>loads</code> builds whatever classes the file names, so an untrusted file would decide what your program constructs.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://aws.amazon.com/what-is/retrieval-augmented-generation/" target="_blank" rel="noopener">What is RAG? (AWS)</a> — the cut-off problem, hallucination, and why RAG is cheaper than retraining.</li>
+          <li id="src-2"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html" target="_blank" rel="noopener">Nova Lite model card (AWS Docs)</a> — model id, Regions, context window, knowledge cutoff and service tier.</li>
+          <li id="src-3"><a href="https://docs.langchain.com/oss/python/langchain/rag" target="_blank" rel="noopener">Build a RAG agent with LangChain (LangChain Docs)</a> — indexing, then retrieval and generation.</li>
+          <li id="src-4"><a href="https://docs.aws.amazon.com/nova/latest/userguide/prompting-tools-rag.html" target="_blank" rel="noopener">Build your own RAG (Amazon Nova User Guide)</a> — the grounding rule written into a system prompt.</li>
+          <li id="src-5"><a href="https://docs.aws.amazon.com/nova/latest/userguide/prompting-support-text.html" target="_blank" rel="noopener">Provide supporting text (Amazon Nova User Guide)</a> — why grounding text curbs hallucination.</li>
+          <li id="src-6"><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json" target="_blank" rel="noopener">AWS Price List, AmazonBedrock us-east-1 offer</a> — the per-token prices on this page, offer published 2026-12-01.</li>
+          <li id="src-7"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-titan-text-embeddings-v2.html" target="_blank" rel="noopener">Titan Text Embeddings V2 model card (AWS Docs)</a> — the embedding model, Invoke only, 8K tokens.</li>
+          <li id="src-8"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html" target="_blank" rel="noopener">Amazon Bedrock overview (AWS Docs)</a> — what Bedrock is and the bedrock-runtime endpoint.</li>
+          <li id="src-9"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prov-throughput.html" target="_blank" rel="noopener">Provisioned Throughput (AWS Docs)</a> — hourly billing and commitment terms.</li>
+          <li id="src-10"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html" target="_blank" rel="noopener">Request access to models (AWS Docs)</a> — default model access and the payment method.</li>
+          <li id="src-11"><a href="https://aws.amazon.com/free/" target="_blank" rel="noopener">AWS Free Tier</a> — credits and the free plan for a new account.</li>
+          <li id="src-12"><a href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" target="_blank" rel="noopener">AWS Budgets pricing</a> — budgets and their alerts are free.</li>
+          <li id="src-13"><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html" target="_blank" rel="noopener">Security best practices in IAM (AWS Docs)</a> — least privilege, MFA and temporary credentials.</li>
+          <li id="src-14"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html" target="_blank" rel="noopener">Inference using Converse API (AWS Docs)</a> — the permissions Converse and ConverseStream need.</li>
+          <li id="src-15"><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html" target="_blank" rel="noopener">Converse (Amazon Bedrock API Reference)</a> — the request, the response fields, stop reasons and errors.</li>
+          <li id="src-16"><a href="https://docs.aws.amazon.com/general/latest/gr/bedrock.html" target="_blank" rel="noopener">Amazon Bedrock endpoints and quotas (AWS General Reference)</a> — default per-minute quotas in us-east-1.</li>
+          <li id="src-17"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas.html" target="_blank" rel="noopener">Quotas for Amazon Bedrock (AWS Docs)</a> — why a new account's quotas can be lower.</li>
+          <li id="src-18"><a href="https://docs.aws.amazon.com/boto3/latest/guide/credentials.html" target="_blank" rel="noopener">Credentials (Boto3 documentation)</a> — the credential chain and AWS_PROFILE.</li>
+          <li id="src-19"><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html" target="_blank" rel="noopener">AWS Signature Version 4 for API requests (IAM User Guide)</a> — how a request is signed and verified.</li>
+          <li id="src-20"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html" target="_blank" rel="noopener">Inference profiles (AWS Docs)</a> — cross-Region routing and its price.</li>
+          <li id="src-21"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html" target="_blank" rel="noopener">Nova 2 Lite model card (AWS Docs)</a> — a model reached only through a profile in us-east-1.</li>
+          <li id="src-22"><a href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html" target="_blank" rel="noopener">Configuration and credential file settings in the AWS CLI (AWS Docs)</a> — named profiles, the default profile and aws configure list.</li>
+          <li id="src-23"><a href="https://peps.python.org/pep-0686/" target="_blank" rel="noopener">PEP 686, Make UTF-8 mode default</a> — UTF-8 mode becomes the default in Python 3.15.</li>
+          <li id="src-24"><a href="https://docs.python.org/3/library/os.html#utf8-mode" target="_blank" rel="noopener">os: Python UTF-8 Mode (Python docs)</a> — what PYTHONUTF8=1 changes.</li>
+          <li id="src-25"><a href="https://docs.aws.amazon.com/cli/latest/reference/bedrock-runtime/converse.html" target="_blank" rel="noopener">converse (AWS CLI Command Reference)</a> — the same call from the command line.</li>
+          <li id="src-26"><a href="https://docs.langchain.com/oss/python/integrations/chat/bedrock" target="_blank" rel="noopener">ChatBedrock integration (LangChain Docs)</a> — ChatBedrockConverse, its install and usage_metadata.</li>
+          <li id="src-27"><a href="https://reference.langchain.com/python/langchain-aws/chat_models/bedrock_converse/ChatBedrockConverse" target="_blank" rel="noopener">ChatBedrockConverse (LangChain Reference)</a> — every constructor argument.</li>
+          <li id="src-28"><a href="https://docs.langchain.com/oss/python/langchain/messages" target="_blank" rel="noopener">Messages (LangChain Docs)</a> — AIMessage, SystemMessage and HumanMessage.</li>
+          <li id="src-29"><a href="https://docs.langchain.com/oss/python/langchain/models" target="_blank" rel="noopener">Models (LangChain Docs)</a> — max_tokens and streaming.</li>
+          <li id="src-30"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/Runnable" target="_blank" rel="noopener">Runnable (LangChain Reference)</a> — invoke, batch, stream and the pipe.</li>
+          <li id="src-31"><a href="https://reference.langchain.com/python/langchain-core/prompts/chat/ChatPromptTemplate/from_messages" target="_blank" rel="noopener">ChatPromptTemplate.from_messages (LangChain Reference)</a> — message tuples and f-string holes.</li>
+          <li id="src-32"><a href="https://reference.langchain.com/python/langchain-core/prompts/chat/ChatPromptTemplate" target="_blank" rel="noopener">ChatPromptTemplate (LangChain Reference)</a> — input_variables and invoking a template.</li>
+          <li id="src-33"><a href="https://reference.langchain.com/python/langchain-core/prompts/prompt/PromptTemplate" target="_blank" rel="noopener">PromptTemplate (LangChain Reference)</a> — the single-string template and format.</li>
+          <li id="src-34"><a href="https://reference.langchain.com/python/langchain-core/prompts/prompt/PromptTemplate/from_template" target="_blank" rel="noopener">from_template (LangChain Reference)</a> — building a single-string template and filling it with format.</li>
+          <li id="src-35"><a href="https://reference.langchain.com/python/langchain-core/output_parsers/string/StrOutputParser" target="_blank" rel="noopener">StrOutputParser (LangChain Reference)</a> — a message's text as a string.</li>
+          <li id="src-36"><a href="https://reference.langchain.com/python/langchain-core/output_parsers/list/CommaSeparatedListOutputParser" target="_blank" rel="noopener">CommaSeparatedListOutputParser (LangChain Reference)</a> — format instructions and parse.</li>
+          <li id="src-37"><a href="https://reference.langchain.com/python/langchain-core/output_parsers/list/CommaSeparatedListOutputParser/parse" target="_blank" rel="noopener">parse, CommaSeparatedListOutputParser (LangChain Reference)</a> — what parse returns.</li>
+          <li id="src-38"><a href="https://reference.langchain.com/python/langchain-core/load/dump/dumps" target="_blank" rel="noopener">dumps (LangChain Reference)</a> — serialising an object to JSON.</li>
+          <li id="src-39"><a href="https://reference.langchain.com/python/langchain-core/load/load/loads" target="_blank" rel="noopener">loads (LangChain Reference)</a> — rebuilding an object, allowed_objects and the untrusted-input warning.</li>
+          <li id="src-40"><a href="https://reference.langchain.com/python/langchain-core/prompts/base/BasePromptTemplate/save" target="_blank" rel="noopener">save, BasePromptTemplate (LangChain Reference)</a> — the deprecation notice.</li>
+          <li id="src-41"><a href="https://reference.langchain.com/python/langchain-core/prompts/loading/load_prompt" target="_blank" rel="noopener">load_prompt (LangChain Reference)</a> — the deprecation notice.</li>
+          <li id="src-42"><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1" target="_blank" rel="noopener">LangChain v1 migration guide (LangChain Docs)</a> — what moved to langchain-classic in LangChain 1.0.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 9 Day 5</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 5 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Explain retrieval-augmented generation, and tell a chat model, an embedding model and a vector store apart by what they take, return and cost</li>
+      <li>Describe what an AWS account and an IAM identity need for Bedrock, and trace a model call from the laptop to the bill</li>
+      <li>Call Nova Lite through boto3's Converse API and through LangChain's ChatBedrockConverse with invoke, batch and stream, and read the token usage</li>
+      <li>Write a prompt template that keeps the model inside the context, parse the reply into a string or a list, and save the prompt with dumps and loads</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Week 10, Day 1 — Data connections: loaders, embeddings & the vector store →", href: "../week-10/day-1-document-loaders-and-embeddings.html" };
+window.DIAGRAM = {
+  title: "Day 5 · from a question to a grounded answer on Bedrock",
+  width: 500, height: 530,
+  nodes: [
+    { id:"rag", step:0, kind:"example", x:14, y:14, w:472, h:48, label:"RAG\n  retrieve · augment · generate", detail:"The model's training stops at a cut-off date, so the shop's own articles are found and pasted into the prompt as context before the model answers." },
+    { id:"chat", step:1, x:14, y:86, w:148, h:52, label:"Chat model\n  Nova Lite", detail:"Messages in, one message out. US$0.06 per million input tokens and US$0.24 per million output tokens." },
+    { id:"embed", step:1, x:176, y:86, w:148, h:52, label:"Embedding model\n  Titan V2", detail:"Text in, a list of numbers out. US$0.02 per million input tokens. Monday's page embeds." },
+    { id:"store", step:1, x:338, y:86, w:148, h:52, label:"Vector store\n  Chroma, not a model", detail:"Stores vectors with their text and finds the nearest ones. Runs on your laptop, so a search costs nothing." },
+    { id:"iam", step:2, x:14, y:162, w:226, h:56, label:"Account and IAM\n  payment · InvokeModel · quotas", detail:"A payment method on the account, a policy allowing bedrock:InvokeModel on the model ARN, and per-minute quotas." },
+    { id:"endpoint", step:2, x:260, y:162, w:226, h:56, label:"bedrock-runtime\n  us-east-1 · on-demand tokens", detail:"The in-Region endpoint for Nova Lite. Each reply reports its tokens in usage, and the account pays per token." },
+    { id:"boto", step:3, x:14, y:242, w:226, h:56, label:"boto3 Converse\n  profile · usage · stopReason", detail:"AWS_PROFILE picks the profile; converse sends modelId, system, messages and inferenceConfig; the reply holds output, usage, stopReason and metrics." },
+    { id:"lc", step:4, x:260, y:242, w:226, h:56, label:"ChatBedrockConverse\n  invoke · batch · stream", detail:"make_model() builds it once; invoke returns an AIMessage with text and usage_metadata; max_tokens cuts a reply without an error." },
+    { id:"prompt", step:5, x:14, y:322, w:226, h:56, label:"ANSWER_PROMPT\n  {context} · {question}", detail:"A system message with the grounding rule and the context, and a human message with the question. A missing variable raises a KeyError." },
+    { id:"parser", step:6, x:260, y:322, w:226, h:56, label:"Output parsers\n  string · comma-separated list", detail:"StrOutputParser returns the reply as a str; the list parser writes format instructions and splits the reply on commas." },
+    { id:"saved", step:7, x:14, y:402, w:472, h:48, label:"saved_prompts/answer.json\n  dumps · loads · never untrusted", detail:"dumps writes the prompt with its class path; loads rebuilds it equal to the original. loads builds whatever a file names." },
+    { id:"check", step:8, x:14, y:474, w:472, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"rag", to:"chat", label:"generate" },
+    { id:"e2", step:1, from:"rag", to:"store", label:"retrieve" },
+    { id:"e3", step:2, from:"iam", to:"endpoint", label:"allowed" },
+    { id:"e4", step:3, from:"boto", to:"iam", label:"signed request" },
+    { id:"e5", step:4, from:"lc", to:"endpoint", label:"Converse" },
+    { id:"e6", step:6, from:"prompt", to:"parser", label:"| model |" },
+    { id:"e7", step:7, from:"prompt", to:"saved", label:"dumps" },
+    { id:"e8", step:8, from:"saved", to:"check", dir:"-" }
+  ],
+  captions: [
+    "RAG hands the model the shop's own documents at question time: retrieve, augment, generate. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "Three parts: a chat model that writes, an embedding model that turns text into numbers, and a store that is not a model.",
+    "Bedrock bills tokens on demand; a call needs a payment method, an IAM policy for the model and a Regional endpoint.",
+    "boto3 finds credentials through the profile and sends one Converse call; usage gives the price.",
+    "ChatBedrockConverse wraps the same call: invoke, batch and stream, with text and usage_metadata on the reply.",
+    "A prompt template holds the grounding rule and named holes for the context and the question.",
+    "Parsers turn the model's message into a string or a list; the pipe feeds prompt into model into parser.",
+    "dumps and loads save the prompt as JSON and rebuild it, for files your own code wrote.",
+    "You can now explain RAG, trace and price a Bedrock call, and describe templates, parsers and saved prompts."
+  ]
+};
+window.QUIZ = {
+  id: "w09-d3",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "What does model.invoke(\"What is a refund?\") return when model is a ChatBedrockConverse?",
+      options: ["A plain str", "An AIMessage, with the answer in .text and token counts in .usage_metadata", "The boto3 response dictionary", "A list of chunks"], answer: 1,
+      explain: "invoke returns an AIMessage. Its text property holds the answer and usage_metadata holds input, output and total tokens. A StrOutputParser after the model is what turns it into a str." },
+    { type: "tf", stem: "Chroma, the vector store, is a third model in a RAG system, and Bedrock bills each search against it.", answer: false,
+      explain: "Chroma is a database that stores vectors and finds the nearest ones. It runs on your laptop, learns nothing and costs nothing per search." },
+    { type: "mcq", stem: "Which of these are keys of the dictionary that boto3's client.converse returns? Select all that apply.",
+      options: ["output", "usage", "stopReason", "inputText"], answer: [0, 1, 2],
+      explain: "A Converse reply holds output, stopReason, usage and metrics, plus ResponseMetadata. inputText is part of the body Titan's InvokeModel request takes, not a Converse reply." },
+    { type: "match", stem: "Match each LangChain piece to what it does.",
+      pairs: [
+        { l: "batch", r: "runs a list of inputs and returns a list of outputs" },
+        { l: "stream", r: "yields the reply in chunks as it is written" },
+        { l: "StrOutputParser", r: "turns the model's message into a plain string" },
+        { l: "dumps", r: "writes a prompt as JSON with its class path" }
+      ],
+      explain: "batch and stream are Runnable methods beside invoke. StrOutputParser extracts the text. dumps serialises a LangChain object, and loads rebuilds it." },
+    { type: "scq", stem: "What does CommaSeparatedListOutputParser().parse(\"a, b ,c\") return?",
+      options: ["['a', 'b', 'c']", "['a', 'b ', 'c']", "'a, b ,c'", "It raises an error because the spacing is uneven"], answer: 1,
+      explain: "In the 2026-12-03 run, parse split on commas and trusted the text, so 'b ' kept its trailing space. A lead-in sentence in a reply would become a list item the same way." },
+    { type: "open", stem: "In two or three sentences: the context holds articles on password resets and refunds, and a customer asks whether the shop sells gift cards. What should the model do, and where is that rule written?",
+      hint: "Which message, which two instructions.",
+      model: "The model should say it does not know and suggest contacting support, instead of guessing. The rule goes in the system message of the prompt template: answer using only the context, and if the context does not hold the answer, say so." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

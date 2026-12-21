@@ -3,12 +3,15 @@
 No test calls Amazon Bedrock. Run with:  python -m pytest -q
 """
 
+import re
+
 import pytest
 
 from src import config, rules
 from src.graph import INTEGRITY_RE, route_after_review, route_after_triage
+from src.notes import MAX_PAGE_CHARS, around_highlight, read_page
 from src.pii import mask_pii
-from src.retrieval import GroundedAnswer, verify_answer
+from src.retrieval import GroundedAnswer, source_url, verify_answer
 from src.tools import ToolError, lookup_checkpoint, lookup_learner
 
 
@@ -132,3 +135,43 @@ def test_review_loop_is_capped():
     approved = {"review_verdict": {"approved": True}, "retry_count": 0}
     assert route_after_review({**approved, "pending_action": {"x": 1}}) == "human_approval_gate"
     assert route_after_review(approved) == "finalize"
+
+
+# --- Source links ------------------------------------------------------------------------
+def test_only_public_pages_become_links():
+    page = "https://2494-gen-ai-cn.github.io/training/index.html"
+    assert source_url(page) == page
+    assert source_url("Synthetic — written by Team 3 for this project") is None
+
+
+# --- Notes page --------------------------------------------------------------------------
+def test_notes_page_text_is_the_lesson_only():
+    title, text = read_page("weeks/week-10/day-5-agentic-ai-and-langgraph-fundamentals.html")
+    assert title.startswith("W10·D5") and "conditional" in text
+    assert "<" + "script" not in text and "Skip to content" not in text
+
+
+@pytest.mark.parametrize("page", ["../index.html", "../../README.md", "/etc/passwd", "weeks/nope.html", "assets/js/quiz.js"])
+def test_notes_page_name_from_the_browser_is_checked(page):
+    with pytest.raises(ValueError):
+        read_page(page)
+
+
+def test_long_page_is_cut_around_the_highlight():
+    text = "x " * MAX_PAGE_CHARS + "the needle\n  is here" + " y" * MAX_PAGE_CHARS
+    part = around_highlight(text, "the needle is here")
+    assert "needle" in part and len(part) <= MAX_PAGE_CHARS
+    assert around_highlight("short page", "anything") == "short page"
+
+
+# --- Course links ------------------------------------------------------------------------
+def test_course_links_match_the_notes_site():
+    site = (config.ROOT / "notes" / "site" / "index.html").read_text(encoding="utf-8")
+    links = (config.DOCS_DIR / "course-links.md").read_text(encoding="utf-8")
+    for name in ("repoUrl", "demoRepoUrl", "feedbackFormUrl", "revProUrl", "revOpsUrl"):
+        assert re.search(rf'{name}: "([^"]+)"', site).group(1) in links
+
+
+def test_escaped_url_in_an_answer_is_repaired():
+    result = GroundedAnswer(can_answer=True, answer="&quot;https://x.test/?a=1&amp;b=2&quot;", cited_doc_ids=["CUR-LINKS"])
+    assert verify_answer(result, [{"doc_id": "CUR-LINKS"}])["answer"] == "https://x.test/?a=1&b=2"

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- The Notes page's frame: shows the mirrored site and sends a highlight plus a question to Streamlit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Course notes</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; font-family:"Source Sans", "Source Sans Pro", system-ui, sans-serif; }
+  #site { border:0; width:100%; height:100%; display:block; }
+  #ask { position:fixed; width:340px; max-width:calc(100% - 16px); box-sizing:border-box; padding:12px; background:#fff; color:#262730;
+         border:1px solid #d5d8de; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.22); }
+  #ask[hidden] { display:none; }
+  #quote { margin:0 0 10px; padding-left:9px; border-left:3px solid #f36a28; font-size:13px; line-height:1.4; color:#5b6070;
+           display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  #row { display:flex; gap:8px; }
+  #question { flex:1; min-width:0; padding:8px 10px; font:inherit; font-size:14px; border:1px solid #d5d8de; border-radius:7px; }
+  #send { padding:8px 14px; font:inherit; font-size:14px; font-weight:600; color:#fff; background:#c2470e; border:0; border-radius:7px; cursor:pointer; }
+  #send:disabled { opacity:.5; cursor:default; }
+  #question:focus-visible, #send:focus-visible { outline:2px solid #f36a28; outline-offset:1px; }
+</style>
+</head>
+<body>
+<iframe id="site" title="Course notes"></iframe>
+<form id="ask" hidden>
+  <p id="quote"></p>
+  <div id="row">
+    <input id="question" aria-label="Question about the highlighted text" placeholder="Ask about this…" maxlength="500" autocomplete="off">
+    <button id="send">Ask</button>
+  </div>
+</form>
+<script>
+  const MAX_HIGHLIGHT = 2000;
+  const $ = (id) => document.getElementById(id);
+  const site = $("site"), ask = $("ask");
+  const root = new URL("site/", location.href).pathname;
+  let picked = null;
+
+  const toStreamlit = (type, data) => window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+
+  // Remember the open page, so leaving for Home and coming back returns to it.
+  const KEY = "notes-page";
+  const remembered = sessionStorage.getItem(KEY);
+  site.src = remembered && remembered.startsWith(root) ? remembered : root + "index.html";
+
+  function offerQuestion() {
+    const selection = site.contentWindow.getSelection();
+    const text = selection.toString().trim();
+    if (text.length < 2) { ask.hidden = true; return; }
+    picked = { highlight: text.slice(0, MAX_HIGHLIGHT), page: site.contentWindow.location.pathname.slice(root.length) };
+    $("quote").textContent = picked.highlight;
+    ask.hidden = false;
+    // The site fills this frame, so its coordinates are ours too.
+    const box = selection.getRangeAt(0).getBoundingClientRect();
+    const below = box.bottom + 8, above = box.top - ask.offsetHeight - 8;
+    const top = below + ask.offsetHeight < innerHeight ? below : above;
+    ask.style.top = Math.max(8, Math.min(top, innerHeight - ask.offsetHeight - 8)) + "px";
+    ask.style.left = Math.max(8, Math.min(box.left, innerWidth - ask.offsetWidth - 8)) + "px";
+  }
+
+  site.addEventListener("load", () => {
+    const doc = site.contentDocument;
+    ask.hidden = true;
+    sessionStorage.setItem(KEY, site.contentWindow.location.pathname);
+    // Other websites refuse to load inside a frame, so they open in a new tab.
+    doc.addEventListener("click", (e) => {
+      const link = e.target.closest("a[href]");
+      if (link && link.origin !== location.origin) { link.target = "_blank"; link.rel = "noopener"; }
+    }, true);
+    doc.addEventListener("mousedown", () => { ask.hidden = true; });
+    doc.addEventListener("mouseup", () => setTimeout(offerQuestion));
+    doc.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") offerQuestion(); });
+    doc.addEventListener("scroll", () => { ask.hidden = true; }, { passive: true });
+  });
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") ask.hidden = true; });
+  ask.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const question = $("question").value.trim();
+    if (!question || $("send").disabled) return;
+    toStreamlit("streamlit:setComponentValue", { dataType: "json", value: { ...picked, question, id: crypto.randomUUID?.() ?? String(Math.random()) } });
+    $("question").value = "";
+    ask.hidden = true;
+    site.contentWindow.getSelection().removeAllRanges();
+  });
+
+  window.addEventListener("message", (e) => {
+    if (e.source === window.parent && e.data.type === "streamlit:render") $("send").disabled = e.data.args.busy;
+  });
+  toStreamlit("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w01d3">
+<title>W1·D3 — Python basics | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Python basics: writing Python the way a team reads it</h1>
+        <div class="meta">
+          <span><b>Week 1</b> · Day 3</span>
+          <span>Wed Oct 14, 2026</span>
+          <span>Agile for developers, Git &amp; Python fundamentals</span>
+          <span><b>~34 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-10-12 · python 3.15</span>
+        </div>
+        <p class="summary">This page assumes only that Python 3.15 is installed and runs from your shell, and it teaches the syntax from first principles together with the conventions a team expects: how a block is marked, the layout and naming
+        PEP 8 asks for, comments that record a reason, variables as names bound to objects, what each operator returns, and input and output that behave at a
+        terminal and in a pipe. Afterwards you can explain how Python marks a block, what <code>a = b</code> really does,
+        why <code>x == "a" or "b"</code> always passes, and why a warning belongs on stderr.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Syntax</div>
+        <h2>Python syntax: blocks, lines and the layout PEP 8 asks for</h2>
+        <p>Python reads blocks and lines in a fixed way, and a reviewer checks a file's layout before its logic.</p>
+        <h3>Indentation marks a block</h3>
+        <p>A block is a group of statements that run together, such as the body of a branch. Many languages wrap a block
+        in braces; Python has no braces.</p>
+        <p>A compound statement such as <code>if</code>, which runs its block only when its
+        condition is true (Friday's page teaches it properly), ends its header line with a colon. And the
+        statements that belong to it are the lines below it indented further than the header.</p>
+        <p>The block ends at the first
+        line that comes back to the outer level. Python groups the statements of a block by their indentation, so the
+        whitespace at the start of a line is part of the grammar.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code>hours_open = 5.5
+if hours_open &gt; 4:
+    print("over the high-priority limit")
+    print("tell the on-call developer")
+print("checked")</code></pre>
+        <p>Run the file with <code>python</code> and its name, the way any script such as <code>hello.py</code> is run, and it prints all three lines. <code>print</code>
+        writes its values to the screen as one line of text. The two indented calls belong to the <code>if</code> and
+        run because 5.5 is greater than 4, and <code>checked</code> runs either way because it sits back at the outer
+        level.</p>
+        <p>Move the second indented line two spaces to the left and Python reports
+        <code>IndentationError: unindent does not match any outer indentation level</code>, because a
+        dedent (a line that moves back to the left) has to land exactly on the level of an enclosing
+        block.<sup class="cite"><a href="#src-2">2</a></sup> Python checks the layout of the whole file before it runs
+        any line, so the file stops with <code>IndentationError</code> and runs nothing.</p>
+        <p>Significant indentation removes brace noise, and the price is that whitespace becomes part of the program. If a
+        block mixes tabs and spaces so that its meaning depends on how many spaces a tab is worth, Python rejects it with a
+        <code>TabError</code>.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <h3>Logical lines and continuation</h3>
+        <p>A statement normally ends where its line ends. Before running anything, Python's tokenizer splits the
+        source into tokens (names, numbers, operators) plus a NEWLINE token where a statement ends. A whole statement is
+        a logical line, and it ends at a NEWLINE token unless the break falls inside parentheses, square brackets or
+        braces, or the
+        line ends in a backslash.<sup class="cite"><a href="#src-2">2</a></sup> That gives two ways to continue a long
+        expression, and PEP 8 prefers continuing inside parentheses over using a
+        backslash.<sup class="cite"><a href="#src-1">1</a></sup></p>
+<pre><code>priority = "low"
+priority_ok = (priority == "high"
+               or priority == "normal"
+               or priority == "low")
+print(priority_ok)</code></pre>
+        <p>This prints <code>True</code>. The open parenthesis tells the tokenizer the statement is not finished, so the
+        three lines form one logical line, and lining the continuation up under the first operand makes the structure easy
+        to scan. A trailing backslash also runs, and in a pull request it usually draws a suggestion to use
+        parentheses.</p>
+        <h3>PEP 8 layout: line length, blank lines, imports</h3>
+        <p>PEP 8 is the style guide for Python code, and most teams adopt it as the default contract for layout and
+        naming.<sup class="cite"><a href="#src-1">1</a></sup> Four of its rules come up in nearly every review.</p>
+        <ul>
+          <li>Lines are
+        limited to 79 characters, and the guide itself says a team may agree on a longer
+        limit.<sup class="cite"><a href="#src-1">1</a></sup></li>
+          <li>Top-level function and class definitions get two blank lines
+        around them.<sup class="cite"><a href="#src-1">1</a></sup></li>
+          <li>Imports go at the top of the file, after the module
+        docstring and before module-level globals, with standard-library imports
+        first.<sup class="cite"><a href="#src-1">1</a></sup></li>
+          <li>Indentation is four spaces per level, as above.</li>
+        </ul>
+        <p>A module is a single <code>.py</code> file. An <code>import</code> loads another module, here
+        <code>sys</code> from Python's standard library. A module docstring is the quoted sentence on the first line
+        saying what the file is for.</p>
+<pre><code>"""Ticket desk: a small board for the support tickets the team tracks."""
+
+import sys
+
+SLA_HOURS_HIGH = 4
+SLA_HOURS_NORMAL = 24
+SLA_HOURS_LOW = 72
+
+print(SLA_HOURS_HIGH, SLA_HOURS_LOW)</code></pre>
+        <p>The file prints <code>4 72</code>, in the order a reader expects: purpose, dependencies, settings. PEP 8 ranks
+        itself below the project.
+        A project's own style guide takes precedence, consistency within a project matters more than consistency with PEP
+        8, and consistency within one module or function matters most.<sup class="cite"><a href="#src-1">1</a></sup> A
+        file that ignores the guide is easy
+        to spot: <code>import os, sys</code> on one line, an import halfway down the file, or a <code>def</code> with one
+        blank line above it.</p>
+        <h3>Naming conventions</h3>
+        <p>PEP 8 names variables and functions in lowercase words joined by underscores (snake_case), constants in UPPER_CASE with
+        underscores, and classes in CapWords.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>Under the conventions sit the
+        language's own rules: identifiers (the names you choose)</p>
+        <ul>
+          <li>are case-sensitive,</li>
+          <li>may contain letters, digits and
+        underscores,</li>
+          <li>cannot start with a digit</li>
+          <li>and cannot be a keyword, one of the words the language reserves for
+        itself such as <code>if</code>, <code>def</code> or <code>class</code>.<sup class="cite"><a href="#src-2">2</a></sup></li>
+        </ul>
+        <p>So <code>hours_open</code> and
+        <code>Hours_Open</code> are two different variables, <code>2nd_reporter</code> is a syntax error, and
+        <code>class = "high"</code> fails because <code>class</code> is a keyword.</p>
+        <p>A name carries information the language does not enforce. <code>SLA_HOURS_HIGH</code> tells the reader the
+        value is set once and left alone, yet nothing stops a later line from reassigning it; the capital letters are a
+        promise the team keeps. camelCase, common in other languages, shows up as <code>ticketId</code> or
+        <code>hoursOpen</code>, and a module-level <code>Total_Count = 3</code> mixes two styles at once. Each one costs
+        a review comment.</p>
+        <div class="ix-spot" data-snippet="&quot;&quot;&quot;Ticket desk.&quot;&quot;&quot;&#10;ticketId = 101&#10;import sys&#10;sla_hours_high = 4" data-q="Name three things a PEP 8 reviewer would flag in these four lines." data-a="ticketId should be ticket_id; the import belongs straight after the docstring, above the variables; and a constant is written SLA_HOURS_HIGH in upper case."></div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Python marks a block by indentation, and the header line ends in a colon.</li>
+          <li>The style guide asks for a line length limit, two blank lines around definitions and imports at the top.</li>
+          <li>A project's own style guide takes precedence over the general one.</li>
+          <li>Identifiers are case-sensitive, cannot start with a digit and cannot be a keyword.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Python marks a block by indentation. The header line ends in a colon and the block is everything indented
+          under it, four spaces per level in PEP 8. If a dedent doesn't line up with an outer level the file won't run,
+          it's an IndentationError, and mixing tabs and spaces ambiguously gives a TabError.</p>
+          <p>PEP 8 says 79 characters per line, two blank lines around top-level functions and classes, and imports at the
+          top after the docstring, standard library first. It also says the project's own guide wins, so if my team agreed
+          on longer lines, I follow the team.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Comments</div>
+        <h2>Comments that earn their place</h2>
+        <p>Reviewers judge a file by which comments it keeps.</p>
+        <h3>What Python does with a #</h3>
+        <p>A literal is a value written directly in the source, such as <code>101</code> or <code>"high"</code>, and a
+        string literal is text between quotes. A comment starts with a <code>#</code> that is not inside a string literal
+        and runs to the end of the physical line, and the tokenizer ignores it.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <p>There is one exception: a comment in the first or second line that declares the source encoding is read. Some
+        scripts start with a <code>#!</code> line, called a "shebang", which the operating system reads to choose an
+        interpreter; Python itself skips it like any other comment.<sup class="cite"><a href="#src-2">2</a></sup> A
+        <code>#</code> inside a string literal is part of the string.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code># Tickets from this channel go to the support rota.
+channel = "#support-desk"
+print(channel)  # the hash inside the quotes is data</code></pre>
+        <p>This prints <code>#support-desk</code>, hash included, because the tokenizer is already inside a string when it
+        meets that <code>#</code>. The last line also shows PEP 8's layout for an inline comment: at least two spaces
+        after the statement, then <code>#</code> and a single space before the text.<sup class="cite"><a href="#src-1">1</a></sup>
+        The interpreter drops comments, so the only cost of a comment is the time it takes to read.</p>
+        <h3>Why-comments and what-comments</h3>
+        <p>PEP 8 makes two statements about comments that count for more than any formatting rule. Comments that contradict
+        the code are worse than no comments, and an inline comment that states the obvious is unnecessary and
+        distracting.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>It also asks that comments be complete sentences and be
+        kept up to date when the code changes.<sup class="cite"><a href="#src-1">1</a></sup> This course draws a short
+        team rule from those statements: a comment says why, and the code says what. That phrase is the course's summary;
+        PEP 8 never says it in those words.</p>
+<pre><code># Hours until a ticket breaches its SLA; the numbers come from the support
+# contract, so change them only when the contract changes.
+SLA_HOURS_HIGH = 4
+SLA_HOURS_NORMAL = 24
+SLA_HOURS_LOW = 72
+
+hours_open = 5.5  # set hours_open to 5.5</code></pre>
+        <p>The block comment above the constants records something the code cannot show: where the numbers come from and
+        who is allowed to change them. A developer who wants to "tidy" 4 into 6 now knows to ask first. The inline comment
+        on the last line repeats the assignment in English and adds nothing; deleting it makes the file shorter and loses
+        no information.</p>
+        <p>In a review you will see both kinds side by side. Delete the second
+        kind and write more of the first.</p>
+        <p>The trade-off is length against context. Every comment is a second description of the code that a reader has
+        to check against the first, so a file with a comment on every line is slower to read than one with three comments
+        in the right places. Good candidates are</p>
+        <ul>
+          <li>a business rule,</li>
+          <li>a workaround with the reason it exists,</li>
+          <li>or a choice that
+        looks wrong but is deliberate.</li>
+        </ul>
+        <h3>Docstrings, and names that need no comment</h3>
+        <p>An interviewer who hears "I comment my code" usually asks what you try before reaching for a comment. The two
+        answers are a clearer name and a docstring. A docstring is a string literal that is the first statement of a
+        module, function or class, and PEP 257 sets its conventions.<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>Unlike
+        a comment it survives compilation: it is stored as the <code>__doc__</code> attribute and can be read while the
+        program runs.<sup class="cite"><a href="#src-3">3</a></sup> An attribute is a value attached to an object and read
+        with a dot or, at the top of a module, by its bare name.</p>
+<pre><code>"""Ticket desk: a small board for the support tickets the team tracks."""
+
+# Python skips this comment when it reads the file.
+print(__doc__)</code></pre>
+        <p>Saved as a file and run, this prints <code>Ticket desk: a small board for the support tickets the team
+        tracks.</code> The docstring is still there at run time and the comment is not, so anything that loads the module
+        can read its purpose back. A good name covers the rest. <code>h = 5.5  #
+        hours the ticket has been open</code> needs its comment; <code>hours_open = 5.5</code> does not, and the name
+        travels with the variable to every line that uses it, while the comment stays behind on the first.</p>
+        <h3>How a comment goes stale</h3>
+        <p>A comment is never checked by the interpreter or by tests, so it can drift away from the behaviour it describes
+        without anything failing. That is why PEP 8 rates a contradicting comment below no comment at
+        all.<sup class="cite"><a href="#src-1">1</a></sup> A reader who trusts a wrong comment decides on false
+        information.</p>
+        <p>Staleness usually comes from an edit that touched the code line and not the comment beside it. Code review is
+        where it gets caught: a diff that changes a value while leaving the comment above it untouched is the cue to read
+        that comment again. When you change a line, read the comments next to it as part of the change, and update or
+        delete them in the same commit.</p>
+        <div class="ix-spot" data-snippet="# High-priority tickets breach after four hours.&#10;SLA_HOURS_HIGH = 8&#10;&#10;ticket_id = 101  # the ticket id" data-q="Two comments here should not survive review. What is wrong with each?" data-a="The first contradicts the code: the value is 8, so either the comment or the number is stale, and a reader cannot tell which. The second restates the name and adds nothing; delete it."></div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The interpreter ignores comments, so their only cost is the time a reader spends on them.</li>
+          <li>A comment says why, and the code says what.</li>
+          <li>A docstring is kept at run time as an attribute, and a comment is not.</li>
+          <li>A comment that contradicts the code is worse than no comment.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A comment is skipped when Python reads the file, so it never exists at run time. A docstring is a string literal that's
+          the first statement of a module, function or class, and it's kept at run time as the doc attribute, so
+          tools can show it.</p>
+          <p>A bad comment either restates the code, like "add one to x", or has gone stale and now contradicts it, which
+          PEP 8 says is worse than having no comment. I try a clearer name first, and I keep comments for the reason
+          behind a rule, the part the code can't say.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Variables</div>
+        <h2>Variables and datatypes: names bound to objects</h2>
+        <p>Thursday's page goes deep on each data type. Here the subject is what a variable is in Python, since the
+        rest of the week builds on that model.</p>
+        <h3>Assignment binds a name to an object</h3>
+        <p>In Python every value is an object: a piece of data in memory that carries its own type. Python variables are
+        names bound to objects. They are not declared with a type, and <code>type()</code> reports
+        the type of whatever object the name is bound to at that moment.<sup class="cite"><a href="#src-4">4</a></sup> An
+        assignment statement evaluates the right-hand side to an object and binds the name on the left to it. It does not
+        copy a value into a typed slot.<sup class="cite"><a href="#src-5">5</a></sup></p>
+<pre><code>ticket_id = 101
+title = "Login page returns 500"
+hours_open = 5.5
+is_open = True
+print(type(ticket_id), type(title))
+print(type(hours_open), type(is_open))</code></pre>
+        <p>The two lines printed are <code>&lt;class 'int'&gt; &lt;class 'str'&gt;</code> and
+        <code>&lt;class 'float'&gt; &lt;class 'bool'&gt;</code>. Nothing in the source said "int" or "float"; the types
+        belong to the objects the literals created, and the names just point at them.</p>
+        <p>The model answers a question interviewers like: what does <code>a = b</code> do? It binds <code>a</code> to the
+        same object <code>b</code> is bound to, and nothing is copied.<sup class="cite"><a href="#src-5">5</a></sup>
+        Rebinding <code>b</code> afterwards points <code>b</code> somewhere new and leaves <code>a</code> where it was.</p>
+<pre><code>reporter = "Ada Lovelace"
+owner = reporter
+reporter = "Grace Hopper"
+print(owner, owner is reporter)</code></pre>
+        <p>This prints <code>Ada Lovelace False</code>. After the second line both names were bound to one string; the third
+        line bound <code>reporter</code> to a different string, and <code>owner</code> kept the first. This is
+        rebinding a name, as opposed to changing an object.</p>
+        <p>Rebinding moves one name; changing an object in place would
+        show through every name bound to it. With the types on this page you only
+        ever rebind: even <code>hours_open += 0.5</code> evaluates the target, applies the operator and binds the name to
+        the result.<sup class="cite"><a href="#src-5">5</a></sup> Objects that change in place, such as lists, are
+        Thursday's subject.</p>
+        <h3>The four scalar types</h3>
+        <p>The built-in scalar types this page uses are:</p>
+        <table>
+          <thead><tr><th>Type</th><th>Holds</th></tr></thead>
+          <tbody>
+            <tr><td><code>int</code></td><td>whole numbers</td></tr>
+            <tr><td><code>float</code></td><td>numbers with a fractional part</td></tr>
+            <tr><td><code>str</code></td><td>text</td></tr>
+            <tr><td><code>bool</code></td><td>the two values <code>True</code> and <code>False</code></td></tr>
+          </tbody>
+        </table>
+        <p>An <code>int</code> has unbounded precision, meaning it grows as large as memory allows. A
+        <code>float</code> is a number stored in binary with a fixed number of digits. <code>bool</code> is
+        a subclass of <code>int</code>, a specialised kind of <code>int</code> (Friday's page explains subclasses), so
+        <code>True + 1</code> is <code>2</code>.<sup class="cite"><a href="#src-6">6</a></sup> Binary floats cannot store most decimal fractions
+        exactly, which is why <code>0.1 + 0.2 == 0.3</code> is <code>False</code>.<sup class="cite"><a href="#src-7">7</a></sup></p>
+<pre><code>print(2 ** 100)
+print(True + 1)
+print(0.1 + 0.2)
+print(0.1 + 0.2 == 0.3)</code></pre>
+        <p>The output is <code>1267650600228229401496703205376</code>, then <code>2</code>, then
+        <code>0.30000000000000004</code>, then <code>False</code>. The first line shows unbounded precision: no overflow.
+        The third line explains the fourth. The sum is stored as the nearest binary
+        value, which is a hair away from the nearest binary value to 0.3, and <code>==</code> compares
+        exactly.<sup class="cite"><a href="#src-7">7</a></sup> In someone else's code, <code>==</code> between two
+        computed floats is worth a second look.</p>
+        <h3>Dynamic typing and what it costs</h3>
+        <p>Python is dynamically typed: the type lives on the object, and one name can be bound to a <code>str</code> now
+        and an <code>int</code> later. The cost is that a type mistake surfaces only when the line that contains it runs,
+        and nothing in the language marks a name as a constant.<sup class="cite"><a href="#src-8">8</a></sup></p>
+<pre><code>count = "3"
+total = count + 1</code></pre>
+        <p>The first line is fine. The second raises <code>TypeError: can only concatenate str (not "int") to str</code>
+        when it runs.</p>
+        <p>Raising an exception is how Python reports an error at run time. The script stops at that line and
+        prints the exception's name and message, and if that line sat in a branch nobody exercised, the bug would wait for a user to find it.</p>
+        <p>Converting typed text into numbers is Thursday's topic. When a value behaves strangely, printing
+        its <code>type()</code> is the cheapest first question: it names the type of the object bound on that
+        line.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <p>The constant problem looks like
+        <code>MAX_RETRIES = 3</code> at the top of a file and <code>MAX_RETRIES = 5</code> forty lines down: Python runs it
+        without complaint, and only the naming convention told anyone it was wrong.</p>
+        <p>An f-string is a string literal with an <code>f</code> before the opening quote, and each expression inside
+        its braces is replaced by that expression's value. The expressions are evaluated when the line runs, so the
+        result uses the binding each name has at that moment.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code>hours_open = 5.5
+line = f"{hours_open}h"
+hours_open = 6.0
+print(line, f"{hours_open}h")</code></pre>
+        <p>This prints <code>5.5h 6.0h</code>. The variable <code>line</code> holds the string built on its own line, and
+        rebinding <code>hours_open</code> later does not reach back into it.</p>
+        <h3>Identity and equality: is against ==</h3>
+        <p>Once you describe a variable as a name for an object, the follow-up is <code>is</code> against
+        <code>==</code>. <code>==</code> compares values; <code>is</code> compares object identity, meaning whether two
+        names are bound to the same object.<sup class="cite"><a href="#src-9">9</a></sup> Since Python 3.8, using
+        <code>is</code> or <code>is not</code> with a literal, as in <code>priority is "high"</code>, emits a
+        <code>SyntaxWarning</code> before the code runs.<sup class="cite"><a href="#src-10">10</a></sup></p>
+<pre><code>priority = "high"
+print(priority == "high")
+print(priority is "high")</code></pre>
+        <p>Run as a file under 3.15, this shows <code>SyntaxWarning: "is" with 'str' literal. Did you mean "=="?</code>
+        before any output, and the first comparison prints <code>True</code>. Whatever the second line prints, it answers a
+        question about identity when you meant to ask about values. Use
+        <code>==</code> for values and keep <code>is</code> for asking whether two names share an object, as
+        <code>owner is reporter</code> did above.</p>
+        <div class="ix-predict" data-q="hours_open = 5.5, then line = f&quot;{hours_open}h&quot;, then hours_open += 0.5. What does print(line) show?" data-a="5.5h. The f-string was evaluated when line was assigned, and += rebinds hours_open to a new float without touching the string already built."></div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A variable is a name bound to an object, and the object carries the type.</li>
+          <li>Assignment binds a name to an object; it does not copy a value.</li>
+          <li>Binary floats cannot store most decimal fractions exactly.</li>
+          <li>Use the equality operator for values and the identity operator for objects.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Python is dynamically typed. Names don't have types, objects do, and type of x tells me the type of the
+          object x is bound to right now. The cost is that a type mistake only shows up when that line runs.</p>
+          <p>a equals b binds a to the same object b is bound to, so nothing is copied. If I then rebind b, a still points
+          at the old object. Rebinding moves one name, while changing an object in place is seen through every name bound
+          to it.</p>
+          <p>Double equals compares values and is compares identity. I only use is to ask whether two names are the same
+          object, and Python warns me if I use it with a literal.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Operators</div>
+        <h2>Operators: arithmetic, comparisons and boolean logic</h2>
+        <p>An operator is a symbol or word, such as <code>+</code>, <code>==</code> or <code>and</code>, that combines
+        values into a new value. Many of Python's operators are spelled as in other languages, and several behave
+        differently. What
+        interviews probe, and what goes wrong in real code, is what each one returns and which one binds first.</p>
+        <h3>Arithmetic: /, //, % and **, and round()</h3>
+        <p><code>/</code> is true division and always returns a float, even when the division is exact, so
+        <code>6 / 2</code> is <code>3.0</code>.</p>
+        <ul>
+          <li><code>//</code> is floor division,</li>
+          <li><code>%</code> is the remainder and</li>
+          <li><code>**</code> is the power operator.<sup class="cite"><a href="#src-4">4</a></sup></li>
+        </ul>
+        <p><code>//</code> floors toward
+        negative infinity, so <code>-7 // 2</code> is <code>-4</code>, and <code>%</code> takes the sign of the right
+        operand, which keeps <code>a == (a // b) * b + a % b</code> true for every
+        pair.<sup class="cite"><a href="#src-9">9</a></sup></p>
+        <p>To floor is to round down to the whole number below, and
+        below means toward the more negative side. <code>**</code> binds tighter than a unary minus (a minus sign in front
+        of a single value) on its left, so <code>-2 ** 2</code> is <code>-4</code>.<sup class="cite"><a href="#src-4">4</a></sup></p>
+<pre><code>hours_open = 5.5
+print(hours_open / 24, hours_open // 24)
+print(7 / 2, 7 // 2, 7 % 2)
+print(-7 // 2, -7 % 2)
+print(-2 ** 2, (-2) ** 2)
+print(101 % 3 == 0, 102 % 3 == 0)</code></pre>
+        <p>The five lines print <code>0.22916666666666666 0.0</code>, <code>3.5 3 1</code>, <code>-4 1</code>,
+        <code>-4 4</code> and <code>False True</code>. The second value, <code>0.0</code>, is the number of whole days a
+        ticket open for 5.5 hours has been open. The negative line is the one candidates get wrong: the answer is
+        <code>-4</code>, the floor, and anyone who expected the fraction to be chopped off says -3. The last line is the every-third pattern you will see in
+        real code, <code>n % 3 == 0</code>, true for ticket 102 and false for 101.</p>
+        <p><code>round()</code> has two surprises that differ in kind. It rounds a tie to the even neighbour, so
+        <code>round(2.5)</code> is <code>2</code> and <code>round(3.5)</code> is <code>4</code>; 2.5 is exactly
+        representable as a float, so that result is the tie rule alone.<sup class="cite"><a href="#src-11">11</a></sup>
+        Separately, <code>round(2.675, 2)</code> is <code>2.67</code>, because most decimal fractions cannot be stored
+        exactly as a binary float and the stored value is slightly below 2.675.<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <p><code>print(round(2.5), round(3.5), round(2.675, 2))</code> prints <code>2 4 2.67</code>. If an interviewer asks
+        why the last one is not 2.68, the answer is float representation. The tie rule does not apply. Integer
+        division or modulo by zero raises <code>ZeroDivisionError</code>.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <h3>Comparisons, chains, membership and +=</h3>
+        <p>Comparisons can be chained. <code>0 &lt;= hours_open &lt; 24</code> is evaluated as
+        <code>0 &lt;= hours_open and hours_open &lt; 24</code>, with <code>hours_open</code> evaluated only
+        once.<sup class="cite"><a href="#src-9">9</a></sup> <code>in</code> and <code>not in</code> test membership and
+        return a bool; between two strings, <code>x in y</code> is true when <code>x</code> is a substring of
+        <code>y</code>.<sup class="cite"><a href="#src-9">9</a></sup> An augmented assignment such as
+        <code>hours_open += 0.5</code> evaluates the target once, applies the operator and rebinds the
+        name.<sup class="cite"><a href="#src-5">5</a></sup></p>
+<pre><code>hours_open = 5.5
+title = "Login page returns 500"
+print(0 &lt;= hours_open &lt; 24)
+print("Login" in title, "login" in title)
+hours_open += 0.5
+print(hours_open)</code></pre>
+        <p>This prints <code>True</code>, then <code>True False</code>, then <code>6.0</code>. The middle line shows that
+        a substring test matches characters exactly, so a lower-case "login" is not found; Thursday's page normalises the
+        case of text before testing it. You recognise a chained comparison on sight as <code>a &lt; b &lt; c</code>.</p>
+        <h3>and, or, not: operators that return operands</h3>
+        <p><code>and</code> and <code>or</code> short-circuit: they stop as soon as the result is known, and they return
+        one of their operands rather than a fresh <code>True</code> or <code>False</code>. <code>not</code> always returns
+        <code>True</code> or <code>False</code>.<sup class="cite"><a href="#src-9">9</a></sup> With bools on both sides the
+        difference is invisible, so <code>is_breached = is_open and hours_left &lt; 0</code> gives a bool. With other
+        values you can see it, and it explains a logic bug reviewers meet often.</p>
+        <p>The expression
+        <code>x == "a" or "b"</code> parses as <code>(x == "a") or "b"</code>. A value is truthy when Python treats it as
+        true in a test, and a non-empty string is truthy; falsy values, such as <code>0</code> and <code>""</code>,
+        count as false in a test.</p>
+        <p>So when the comparison is false, the whole expression evaluates
+        to the string <code>"b"</code>, which is truthy, and the check never
+        fails.<sup class="cite"><a href="#src-9">9</a></sup></p>
+<pre><code>priority = "low"
+print(priority == "high" or "normal")
+print(priority == "high" or priority == "normal")
+print(not priority)</code></pre>
+        <p>The first line prints the word <code>normal</code>: the string itself, not <code>True</code>. Placed in an
+        <code>if</code>, a non-empty string counts as true, so every ticket would pass a priority check written that way.
+        The second line repeats the comparison for each value and correctly prints <code>False</code>. The third prints
+        <code>False</code> because <code>not</code> turns the truthy string into a real bool. Thursday's page shows a
+        shorter fix once collections are available.</p>
+        <p>Returning an operand is also what makes the <code>value or default</code> idiom work: <code>name or
+        "unassigned"</code> gives the name when it is non-empty and the fallback when it is <code>""</code>. The limit is
+        that every falsy value triggers the fallback. With <code>hours = 0</code>, <code>hours or 8</code> is
+        <code>8</code>, so a legitimate zero silently becomes eight.<sup class="cite"><a href="#src-9">9</a></sup> Use the
+        idiom only when the falsy values really are "missing".</p>
+        <div class="ix-predict" data-q="priority = &quot;low&quot;. What does print(priority == &quot;high&quot; or &quot;normal&quot;) show?" data-a="normal. The comparison is False, so or returns its right operand, the string &quot;normal&quot;. A non-empty string is truthy, so this check passes for every priority."></div>
+        <h3>Precedence and parentheses</h3>
+        <p>Precedence decides which operator binds first. <code>not</code> binds looser than the
+        comparison operators, so <code>not a == b</code> means <code>not (a == b)</code>. <code>and</code> binds tighter
+        than <code>or</code>, so <code>a or b and c</code> means
+        <code>a or (b and c)</code>.<sup class="cite"><a href="#src-9">9</a></sup></p>
+<pre><code>print(True or False and False)
+print((True or False) and False)
+print(not 1 == 2)</code></pre>
+        <p>The lines print <code>True</code>, <code>False</code> and <code>True</code>. Without parentheses the
+        <code>and</code> is applied first and the <code>or</code> then short-circuits on <code>True</code>; with them, the
+        <code>or</code> goes first and the <code>and</code> makes the result false. The precedence table decides how
+        Python reads the expression, and parentheses show the next reader what you meant. When an expression mixes
+        <code>and</code> with <code>or</code>, or a minus sign with <code>**</code>, add the parentheses even where they
+        change nothing.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>True division always returns a float, and floor division rounds toward negative infinity.</li>
+          <li>Ties round to the even neighbour, and float representation explains the other surprise.</li>
+          <li>The words and and or return one of their operands, not always a bool.</li>
+          <li>Parentheses show the next reader which operator binds first.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Slash is true division and always returns a float. Double slash is floor division, and it floors toward
+          negative infinity, so minus seven floor-divided by two is minus four. Modulo takes the sign of the right operand,
+          so the quotient and remainder always fit back together.</p>
+          <p>x equals "a" or "b" parses as the comparison, or the string "b". When the comparison is false the expression
+          returns "b", a non-empty string, which is truthy, so the check always passes. I write the comparison out for each
+          value.</p>
+          <p>And and or short-circuit and return one of their operands, which is why "value or default" works and why a
+          zero can get replaced by accident. Not always gives back a real True or False.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Input &amp; output</div>
+        <h2>User input and output: print, format specs and the standard streams</h2>
+        <p>A script talks to people and to other programs through three streams.</p>
+        <h3>print: sep, end, file and flush</h3>
+        <p><code>print()</code> takes the values to print plus four keyword arguments, which are arguments passed by name
+        as in <code>sep="-"</code>:</p>
+        <ul>
+          <li><code>sep</code>,</li>
+          <li><code>end</code>,</li>
+          <li><code>file</code> and</li>
+          <li><code>flush</code>.<sup class="cite"><a href="#src-11">11</a></sup></li>
+        </ul>
+        <p>It
+        converts each non-string argument with <code>str()</code>, joins the results with <code>sep</code>, which defaults
+        to a single space, and writes <code>end</code> after them, which defaults to a
+        newline.<sup class="cite"><a href="#src-11">11</a></sup> <code>file=sys.stderr</code> sends the line to the error
+        stream instead of standard output.<sup class="cite"><a href="#src-11">11</a></sup></p>
+<pre><code>print("Ticket", "desk", "board", sep="-", end=" ready\n")
+print(1.0, True, 101)</code></pre>
+        <p>The first call prints <code>Ticket-desk-board ready</code>: the three words joined by hyphens, then the custom
+        ending, which still ends in a newline. The second prints
+        <code>1.0 True 101</code>, each value converted by <code>str()</code> and separated by the default space.
+        In other people's code, <code>end=""</code> builds a line in pieces and <code>sep=", "</code> lists
+        values.</p>
+        <h3>Aligned output with format specs</h3>
+        <p>An f-string field can carry a format spec after a colon. In the spec, <code>&lt;</code> left-aligns and
+        <code>&gt;</code> right-aligns within a minimum width, and <code>.1f</code> fixes one digit after the decimal
+        point.<sup class="cite"><a href="#src-13">13</a></sup><sup class="cite"><a href="#src-14">14</a></sup> A field with no spec calls <code>format(value, "")</code>,
+        which for these types gives the same text as <code>str()</code>, so <code>f"{hours_open}"</code> and
+        <code>print(hours_open)</code> show the same thing.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code>title = "Login page returns 500"
+priority = "high"
+hours_open = 6.0
+print(f"{'Title':&lt;30}{'Priority':&gt;8}{'Hours':&gt;6}")
+print(f"{title:&lt;30}{priority:&gt;8}{hours_open:&gt;6.1f}")</code></pre>
+        <p>The header and the row use the same widths, so the two lines of the board line up:</p>
+<pre><code>Title                         Priority Hours
+Login page returns 500            high   6.0</code></pre>
+        <p>The title is padded to 30 characters, the priority right-aligned in 8 and the hours right-aligned in 6
+        with one decimal. Because a width is a minimum, a
+        title longer than 30 characters is not cut; it pushes the rest of its row to the right and the board goes ragged.
+        Shortening a title to fit is Thursday's string work. You recognise this pattern by
+        the colon inside the braces, as in <code>f"{name:&lt;30}{n:&gt;6.1f}"</code>.</p>
+        <h3>input() always returns a string</h3>
+        <p><code>input(prompt)</code> writes the prompt, reads one line from standard input, strips the trailing newline
+        and returns the line, always as a <code>str</code>. When standard input is at end of file, meaning the input
+        has no more lines to give, it raises <code>EOFError</code>.<sup class="cite"><a href="#src-11">11</a></sup></p>
+<pre><code>priority = input("Priority (high, normal, low): ")
+print(type(priority), priority)</code></pre>
+        <p>At a terminal the prompt appears and the script waits. Type <code>42</code> and press Enter, and it prints
+        <code>&lt;class 'str'&gt; 42</code>: digits typed at a prompt are still text. Turning them into a number is a cast,
+        which Thursday's page covers. The text also arrives exactly as typed, so " High" and "high" are different
+        strings.</p>
+        <p>The limit of <code>input()</code> is that it blocks until a line arrives. A script that calls it
+        unconditionally hangs or raises <code>EOFError</code> when it runs unattended or under a test runner (a program
+        such as pytest that runs your code with nobody at the keyboard), and the usual guard is to check
+        <code>sys.stdin.isatty()</code> first.<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <h3>Standard streams, redirection and the isatty guard</h3>
+        <p>A process is one running program, and a stream is a channel that text flows through, one line after another.
+        Every process gets three standard streams:</p>
+        <ul>
+          <li>stdin for input,</li>
+          <li>stdout for normal output and</li>
+          <li>stderr for warnings and
+        errors.</li>
+        </ul>
+        <p>At a terminal all three are connected to the window you type in. In Python, <code>sys.stdout</code> and <code>sys.stderr</code> are separate text streams, so a shell can
+        send them to different places.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <p>In a shell,</p>
+        <ul>
+          <li><code>&gt;</code>
+        redirects stdout to a file,</li>
+          <li><code>2&gt;</code> redirects stderr, and</li>
+          <li><code>|</code> pipes one program's stdout into
+        the next program's stdin.</li>
+        </ul>
+        <p>That is the reason a warning goes to stderr. Someone who saves the board with
+        <code>&gt; board.txt</code> still sees the warning on screen, and the file holds only the board.</p>
+        <p><code>sys.stdin.isatty()</code> is true when standard input is a character device (a device that passes
+        characters one at a time, such as an interactive terminal), and false when it is a pipe or a regular
+        file.<sup class="cite"><a href="#src-15">15</a></sup><sup class="cite"><a href="#src-16">16</a></sup> That makes <code>isatty()</code> a guard for prompts. The script below uses
+        <code>if</code> for that guard: its indented line runs only when the condition is true.</p>
+<pre><code>import sys
+
+title = "Login page returns 500"
+if sys.stdin.isatty():
+    title = input("Title: ")
+print(f"board: {title}")
+print("warning: ticket 101 is past its SLA", file=sys.stderr)</code></pre>
+        <p>Saved as <code>ticket_desk.py</code> and run at a terminal, it asks for a title and prints the board line with
+        what you typed. Run with something piped into it, it keeps the sample and prints
+        <code>board: Login page returns 500</code> without waiting. Either way the warning goes to stderr. Friday's
+        page teaches <code>if</code> properly.</p>
+<pre><code>python ticket_desk.py
+echo "" | python ticket_desk.py
+python ticket_desk.py 2&gt; err.txt</code></pre>
+        <p>The second command tests the unattended path safely: <code>echo</code> prints its text to stdout, and
+        the <code>|</code> hands that text to the script as its input, so <code>isatty()</code> is false. Do not fake an empty input on Windows by redirecting from
+        <code>NUL</code>, Windows' always-empty input. It also reports
+        true, so the script enters the guard, <code>input()</code>
+        meets end of file and raises <code>EOFError</code>.<sup class="cite"><a href="#src-15">15</a></sup> The third
+        command leaves the prompt and the board on screen and puts the warning line in <code>err.txt</code>.</p>
+        <p>Buffering matters once output is piped. A buffer is memory where output waits before it is written.
+        Standard output is line-buffered at a terminal (written at every newline) and block-buffered otherwise (written
+        when the buffer fills), so piped text can lag; <code>flush=True</code> on a <code>print</code> call writes it at
+        once.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Print joins its values with a separator and ends the line with an ending.</li>
+          <li>Input always returns a string.</li>
+          <li>Standard output and standard error are separate streams, so a shell can redirect them separately.</li>
+          <li>Guard prompts with the terminal check so a script still runs when nobody is at the keyboard.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>input writes the prompt, reads one line, strips the newline and always gives me a str, so if I need a
+          number I convert it myself. At end of file it raises EOFError.</p>
+          <p>stdout is for the program's normal output and stderr is for warnings and errors. They're separate streams, so
+          the shell can redirect them separately: I can save the output to a file or pipe it on, and still see the
+          warnings.</p>
+          <p>I guard prompts with sys.stdin.isatty, so the script still runs unattended or under a test runner instead
+          of hanging or hitting end of file.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task" data-id="t1" data-title="Variables" data-q="Write a short script that hands a ticket to a new owner. It starts with &lt;code&gt;assignee = &quot;dana&quot;&lt;/code&gt; and &lt;code&gt;hours_open = 5.5&lt;/code&gt;. Keep the current owner under the name &lt;code&gt;previous&lt;/code&gt;, rebind &lt;code&gt;assignee&lt;/code&gt; to &lt;code&gt;&quot;lee&quot;&lt;/code&gt; and add half an hour to &lt;code&gt;hours_open&lt;/code&gt;. Then build &lt;code&gt;note&lt;/code&gt; with the f-string &lt;code&gt;f&quot;{previous} -&amp;gt; {assignee} at {hours_open}h&quot;&lt;/code&gt;, so that when the script ends &lt;code&gt;note&lt;/code&gt; is &lt;code&gt;&quot;dana -&amp;gt; lee at 6.0h&quot;&lt;/code&gt;.">
+<pre class="task-starter"><code>assignee = "dana"
+hours_open = 5.5</code></pre>
+<pre class="task-tests" hidden><code>assert previous == "dana", "previous keeps the owner the ticket had first"
+assert assignee == "lee", "assignee is bound to the new owner"
+assert hours_open == 6.0, "hours_open has the extra half hour"
+assert note == "dana -&gt; lee at 6.0h", "note shows the handover and the hours as they end up"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="Operators" data-q="The starter binds one ticket: open, reopened twice, priority &lt;code&gt;&quot;low&quot;&lt;/code&gt;. Bind &lt;code&gt;needs_escalation&lt;/code&gt; to one expression that is &lt;code&gt;True&lt;/code&gt; when the ticket is open and has either been reopened at least once or has priority &lt;code&gt;&quot;high&quot;&lt;/code&gt;, and &lt;code&gt;False&lt;/code&gt; otherwise. Then rebind the three names to a closed ticket (&lt;code&gt;is_open = False&lt;/code&gt;, &lt;code&gt;reopen_count = 0&lt;/code&gt;, &lt;code&gt;priority = &quot;high&quot;&lt;/code&gt;) and bind &lt;code&gt;closed_high&lt;/code&gt; to the same expression. When the script ends, &lt;code&gt;needs_escalation&lt;/code&gt; is &lt;code&gt;True&lt;/code&gt; and &lt;code&gt;closed_high&lt;/code&gt; is &lt;code&gt;False&lt;/code&gt;. Comparisons, &lt;code&gt;and&lt;/code&gt;, &lt;code&gt;or&lt;/code&gt; and parentheses are enough.">
+<pre class="task-starter"><code>is_open = True
+reopen_count = 2
+priority = "low"</code></pre>
+<pre class="task-tests" hidden><code>assert needs_escalation == True, "an open ticket that was reopened gives True itself, not the count"
+assert closed_high == False, "a closed ticket gives False, even at high priority"
+assert is_open == False and reopen_count == 0 and priority == "high", "the three names end bound to the closed high-priority ticket"</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Ten retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>A script stops with <code>IndentationError</code> and prints nothing at all, not even its first line. What went wrong, and why did no line run?</summary><p>A line was dedented to a level that matches no enclosing block. Indentation is part of the grammar, and Python checks the layout of the whole file before it runs any line, so nothing runs.</p></details>
+        <details class="check"><summary>Name four PEP 8 layout rules, and say what wins when your team's codebase disagrees with PEP 8.</summary><p>Four spaces per indent level, lines of at most 79 characters, two blank lines around top-level functions and classes, and imports at the top after the docstring with the standard library first. The project's own style guide wins, and consistency inside one module matters most.</p></details>
+        <details class="check"><summary>What is the difference between a comment and a docstring?</summary><p>A comment is thrown away by the tokenizer. A docstring is a string literal that is the first statement of a module, function or class, and it is kept at run time as the <code>__doc__</code> attribute.</p></details>
+        <details class="check"><summary>A diff changes <code>SLA_HOURS_HIGH = 4</code> to <code>SLA_HOURS_HIGH = 8</code> and leaves the comment "High-priority tickets breach after four hours" above it. What do you say in the review?</summary><p>The comment now contradicts the code, which PEP 8 calls worse than no comment. Ask the author to update or delete it in the same commit, and to keep the part that says why the number is what it is.</p></details>
+        <details class="check"><summary>After <code>owner = reporter</code> and then <code>reporter = "Grace Hopper"</code>, what is <code>owner</code>, and why?</summary><p>Still the original string. The first assignment bound <code>owner</code> to the same object as <code>reporter</code>, and the second rebound only <code>reporter</code>, so <code>owner</code> kept pointing at the old object.</p></details>
+        <details class="check"><summary>Why is <code>0.1 + 0.2 == 0.3</code> false, and what is <code>True + 1</code>?</summary><p>Binary floats cannot store most decimal fractions exactly, so the sum is <code>0.30000000000000004</code> and <code>==</code> compares exactly. <code>True + 1</code> is <code>2</code>, because <code>bool</code> is a subclass of <code>int</code>.</p></details>
+        <details class="check"><summary>What are <code>-7 // 2</code>, <code>-7 % 2</code> and <code>-2 ** 2</code>?</summary><p><code>-4</code>, because <code>//</code> floors toward negative infinity; <code>1</code>, because <code>%</code> takes the sign of the right operand; and <code>-4</code>, because <code>**</code> binds tighter than the unary minus.</p></details>
+        <details class="check"><summary>With <code>priority = "low"</code>, what does <code>priority == "high" or "normal"</code> evaluate to, and how do you fix the check?</summary><p>The string <code>"normal"</code>. The comparison is false, so <code>or</code> returns its right operand, which is a truthy non-empty string, so the check passes for every ticket. Write the comparison out for each value: <code>priority == "high" or priority == "normal"</code>.</p></details>
+        <details class="check"><summary>Why is <code>round(2.5)</code> equal to <code>2</code>, and why is <code>round(2.675, 2)</code> equal to <code>2.67</code>?</summary><p>Ties round to the even neighbour, and 2.5 is stored exactly, so that one is the tie rule. 2.675 cannot be stored exactly; the stored value is slightly below it, so the second result comes from float representation.</p></details>
+        <details class="check"><summary>What type does <code>input()</code> return, and why does a script guard its prompts with <code>sys.stdin.isatty()</code>?</summary><p>Always <code>str</code>, even when the person types digits. Unguarded, <code>input()</code> hangs or raises <code>EOFError</code> when the script runs unattended or under a test runner; the guard is false for a pipe or a file, so piped runs keep their default values. On Windows the NUL device also reports true, so test the unattended path with a pipe.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://peps.python.org/pep-0008/" target="_blank" rel="noopener">PEP 8 – Style Guide for Python Code</a> — indentation, line length, blank lines, imports, naming and comments, and why the project's own guide wins.</li>
+          <li id="src-2"><a href="https://docs.python.org/3/reference/lexical_analysis.html" target="_blank" rel="noopener">Python reference — Lexical analysis</a> — indentation tokens, line joining, comments, identifiers and f-strings.</li>
+          <li id="src-3"><a href="https://peps.python.org/pep-0257/" target="_blank" rel="noopener">PEP 257 – Docstring Conventions</a> — what a docstring is and where it lives at run time.</li>
+          <li id="src-4"><a href="https://docs.python.org/3/tutorial/introduction.html" target="_blank" rel="noopener">Python tutorial — An Informal Introduction to Python</a> — variables, <code>type()</code> and the arithmetic operators.</li>
+          <li id="src-5"><a href="https://docs.python.org/3/reference/simple_stmts.html" target="_blank" rel="noopener">Python reference — Simple statements</a> — assignment and augmented assignment.</li>
+          <li id="src-6"><a href="https://docs.python.org/3/library/stdtypes.html" target="_blank" rel="noopener">Python library — Built-in types</a> — int, float, str and bool, including bool as a subclass of int.</li>
+          <li id="src-7"><a href="https://docs.python.org/3/tutorial/floatingpoint.html" target="_blank" rel="noopener">Python tutorial — Floating-point arithmetic</a> — why 0.1 + 0.2 is not 0.3.</li>
+          <li id="src-8"><a href="https://docs.python.org/3/reference/executionmodel.html#naming-and-binding" target="_blank" rel="noopener">Python reference — Naming and binding</a> — names, bindings and what dynamic typing leaves unchecked.</li>
+          <li id="src-9"><a href="https://docs.python.org/3/reference/expressions.html" target="_blank" rel="noopener">Python reference — Expressions</a> — arithmetic, comparisons, membership, boolean operators, identity and precedence.</li>
+          <li id="src-10"><a href="https://docs.python.org/3/whatsnew/3.8.html" target="_blank" rel="noopener">What's New In Python 3.8</a> — the SyntaxWarning for <code>is</code> with a literal.</li>
+          <li id="src-11"><a href="https://docs.python.org/3/library/functions.html" target="_blank" rel="noopener">Python library — Built-in functions</a> — <code>print</code>, <code>input</code> and <code>round</code>.</li>
+          <li id="src-12"><a href="https://docs.python.org/3/library/exceptions.html" target="_blank" rel="noopener">Python library — Built-in exceptions</a> — <code>ZeroDivisionError</code> and its siblings.</li>
+          <li id="src-13"><a href="https://docs.python.org/3/library/string.html#format-specification-mini-language" target="_blank" rel="noopener">Python library — Format Specification Mini-Language</a> — alignment, width and precision in a format spec.</li>
+          <li id="src-14"><a href="https://docs.python.org/3/tutorial/inputoutput.html" target="_blank" rel="noopener">Python tutorial — Input and Output</a> — f-strings and formatted output from the beginning.</li>
+          <li id="src-15"><a href="https://docs.python.org/3/library/sys.html" target="_blank" rel="noopener">Python library — sys</a> — the standard streams, their buffering and <code>isatty</code> on stdin.</li>
+          <li id="src-16"><a href="https://docs.python.org/3/library/io.html" target="_blank" rel="noopener">Python library — io</a> — what <code>isatty()</code> reports for a terminal, a pipe and a file.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 1 Day 3</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 3 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Lay out a Python file the way PEP 8 asks: four-space blocks, lines under 79 columns, two blank lines, imports first, snake_case and UPPER_CASE names</li>
+      <li>Tell a comment that records a reason from one that restates the code, and say when a docstring or a better name replaces a comment</li>
+      <li>Explain a variable as a name bound to an object, name the four scalar types and their limits, and tell <code>is</code> from <code>==</code></li>
+      <li>Predict what <code>/</code>, <code>//</code>, <code>%</code>, <code>**</code>, chained comparisons, <code>and</code>, <code>or</code> and <code>not</code> return, including the <code>x == "a" or "b"</code> trap</li>
+      <li>Read text with <code>input()</code> only when a person is at the terminal, print an aligned board with format specs, and send warnings to stderr</li>
+    </ul>
+    <p class="goals-foot">Thursday assumes these names and operators. Finish the check to unlock the next page.</p>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 4 — Python data types →", href: "day-4-python-data-types.html" };
+window.DIAGRAM = {
+  title: "Day 3 · Python the way a team writes it",
+  width: 500, height: 520,
+  nodes: [
+    { id:"layout", step:0, x:24, y:20, w:210, h:56, label:"Layout\n  4-space blocks · 79 cols\n  imports first", detail:"Indentation is grammar: a bad dedent is an IndentationError before any line runs. PEP 8: four spaces, 79 characters, two blank lines around top-level definitions, imports after the docstring." },
+    { id:"names", step:0, x:266, y:20, w:210, h:56, label:"Names\n  snake_case · UPPER_CASE\n  CapWords", detail:"Variables and functions in snake_case, constants in UPPER_CASE, classes in CapWords. Identifiers are case-sensitive and cannot start with a digit or be a keyword." },
+    { id:"comments", step:1, x:24, y:104, w:210, h:56, label:"Comments\n  say why · drop the what\n  stale is worse than none", detail:"The tokenizer ignores comments, so only readers pay for them. PEP 8: a comment that contradicts the code is worse than none; an obvious inline comment is distracting." },
+    { id:"docstring", step:1, x:266, y:104, w:210, h:56, label:"Docstring\n  first statement\n  kept as __doc__", detail:"A string literal that is the first statement of a module, function or class (PEP 257). It survives compilation; a comment does not." },
+    { id:"binding", step:2, x:24, y:188, w:210, h:56, label:"Names → objects\n  a = b binds, never copies\n  type() reads the object", detail:"Assignment binds a name to an object. Rebinding one name leaves every other name where it was. An f-string reads the binding when its line runs." },
+    { id:"types", step:2, x:266, y:188, w:210, h:56, label:"int · float · str · bool\n  0.1 + 0.2 != 0.3\n  is ≠ ==", detail:"int is unbounded, float is binary with fixed digits, bool is a subclass of int. == compares values, is compares identity, and is with a literal warns since 3.8." },
+    { id:"arith", step:3, x:24, y:272, w:210, h:56, label:"Arithmetic\n  / float · // floors · % sign\n  -2 ** 2 == -4", detail:"-7 // 2 is -4 and -7 % 2 is 1. round(2.5) is 2 by the tie rule; round(2.675, 2) is 2.67 by float representation." },
+    { id:"logic", step:3, x:266, y:272, w:210, h:56, label:"Logic\n  and / or return operands\n  x == 'a' or 'b' is truthy", detail:"Chained comparisons evaluate the middle once. and binds tighter than or, not looser than ==. When in doubt, add parentheses." },
+    { id:"output", step:4, x:24, y:356, w:210, h:56, label:"Output\n  sep · end · file · flush\n  {title:<30}{h:>6.1f}", detail:"print joins with sep and ends with end. A format spec aligns within a minimum width and fixes precision." },
+    { id:"streams", step:4, x:266, y:356, w:210, h:56, label:"Input & streams\n  input() → str\n  isatty guard · stderr", detail:"input() always returns text. stdout and stderr are separate streams. Guard prompts with sys.stdin.isatty() and test the unattended path with a pipe." },
+    { id:"check", step:5, x:24, y:450, w:452, h:44, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:0, from:"layout", to:"names", label:"same review pass" },
+    { id:"e2", step:1, from:"layout", to:"comments", label:"what to keep" },
+    { id:"e3", step:1, from:"comments", to:"docstring", label:"or a docstring" },
+    { id:"e4", step:2, from:"binding", to:"types", label:"objects carry types" },
+    { id:"e5", step:3, from:"binding", to:"arith", label:"operands" },
+    { id:"e6", step:3, from:"arith", to:"logic", label:"precedence" },
+    { id:"e7", step:4, from:"arith", to:"output", label:"results to print" },
+    { id:"e8", step:4, from:"output", to:"streams", label:"stdout · stderr" },
+    { id:"e9", step:5, from:"output", to:"check", dir:"-" },
+    { id:"e10", step:5, from:"streams", to:"check", dir:"-" }
+  ],
+  captions: [
+    "Syntax: blocks by indentation, one logical line per statement, and the PEP 8 layout and names a reviewer checks first. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "Comments: keep the ones that record a reason, delete the ones that restate the code, and try a better name or a docstring first.",
+    "Variables are names bound to objects; the object carries the type, and is asks a different question from ==.",
+    "Operators: / always gives a float, // floors, and and / or hand back an operand, which is why x == 'a' or 'b' always passes.",
+    "Input and output: print's options, aligned format specs, input() that returns text, and a guard that keeps a script working in a pipe.",
+    "You can now explain how a team lays out, names, comments and runs a small Python script, and why each convention exists."
+  ]
+};
+window.QUIZ = {
+  id: "w01-d3",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "What does print(-7 // 2) show?",
+      options: ["-3", "-4", "-3.5", "-4.0"], answer: 1,
+      explain: "// floors toward negative infinity, so -3.5 becomes -4. Both operands are ints, so the result is the int -4, not a float." },
+    { type: "tf", stem: "If a person types 42 at an input() prompt, input() returns the int 42.", answer: false,
+      explain: "input() always returns a str with the trailing newline stripped. The result is the text '42'; turning it into a number is a separate cast." },
+    { type: "mcq", stem: "Which of these would a PEP 8 reviewer flag? Select all that apply.",
+      options: ["import os, sys on one line", "ticketId = 101 at module level", "SLA_HOURS_HIGH = 4 just below the imports", "A top-level def with one blank line above it"], answer: [0, 1, 3],
+      explain: "Imports go on separate lines, variables are snake_case (ticket_id), and top-level definitions get two blank lines. An UPPER_CASE constant after the imports is exactly what PEP 8 asks for." },
+    { type: "match", stem: "Match each expression to what it evaluates to.",
+      pairs: [
+        { l: "-2 ** 2", r: "-4, because ** binds tighter than the unary minus" },
+        { l: "round(2.5)", r: "2, because ties round to the even neighbour" },
+        { l: "0.1 + 0.2 == 0.3", r: "False, because binary floats cannot store these fractions exactly" },
+        { l: "\"low\" == \"high\" or \"normal\"", r: "the string 'normal', because or returns an operand" }
+      ],
+      explain: "Each line has its own reason: precedence, the tie rule, float representation and short-circuit evaluation." },
+    { type: "scq", stem: "A script prints a board and a line saying a ticket breached its SLA. Where should the breach line go?",
+      options: ["Standard output, with a plain print", "Standard error, with print(..., file=sys.stderr)", "A comment next to the print", "The prompt string of input()"], answer: 1,
+      explain: "stdout and stderr are separate streams. Sending the warning to stderr lets someone redirect the board to a file and still see the warning, or split the two with 2>." },
+    { type: "open", stem: "In two or three sentences: a file has the comment '# set hours_open to 5.5' beside hours_open = 5.5, and a comment above the SLA constants saying the numbers come from the support contract. Which do you keep, and why?",
+      hint: "One records a reason, one restates the code.",
+      model: "Keep the comment above the constants, because it records why the numbers are what they are and who may change them, which the code cannot show. Delete the inline one: it repeats the assignment in words, and PEP 8 calls comments that state the obvious unnecessary and distracting." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

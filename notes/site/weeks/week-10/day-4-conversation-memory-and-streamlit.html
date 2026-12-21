@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w10d4">
+<title>W10·D4 — Conversation memory &amp; Streamlit | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Conversation memory &amp; Streamlit: the help-centre chatbot remembers, then moves to a web page</h1>
+        <div class="meta">
+          <span><b>Week 10</b> · Day 4</span>
+          <span>Thu Dec 17, 2026</span>
+          <span>LangGraph &amp; agentic AI</span>
+          <span><b>~39 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-07 · python 3.12.10 · langgraph 1.2.25 · langgraph-checkpoint 4.3.2 · langchain-core 1.9.0 · langchain-aws 1.10.0 · streamlit 1.68.0</span>
+        </div>
+        <p class="summary">Wednesday's page left a help-centre chain that masks each customer message, routes it and
+        returns a cited answer with one log line per message, but answers every message alone. This page wraps that
+        chain in a small LangGraph graph whose checkpointer keeps each conversation under a thread id. It then
+        compares three ways to choose what goes back to the model (keep everything, keep the last few, summarise),
+        puts the graph behind a Streamlit chat page, and ends with how a fix reaches LangChain itself. Afterwards
+        you can explain where a chatbot's memory lives, pick a memory strategy and defend it, and say why the page
+        caches its graph but keeps a thread id per tab.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Introduction to memory</div>
+        <h2>Introduction to memory: the model keeps nothing between calls</h2>
+        <p>Wednesday's page ended with a chain that masks a customer's message, cleans it into one question, routes
+        it, retrieves articles and returns a cited answer, with one log line per answer. Each message is still
+        answered alone. This step explains why, and what "memory" means in a chatbot.</p>
+        <h3>Every call stands alone</h3>
+        <p>A chat model keeps nothing between calls. Amazon's documentation for Nova describes "stateless
+        multi-turn conversations": "When creating a new message, you specify the prior conversational turns with
+        the messages parameter".<sup class="cite"><a href="#src-1">1</a></sup> Stateless means the service holds
+        no record of your earlier requests. A conversation of several turns exists only because the program sends
+        the earlier turns again with each new one.</p>
+        <p>So a chatbot's memory lives in the program, not in the model. LangChain calls it short-term memory,
+        which "lets your application remember previous interactions within a single thread or
+        conversation".<sup class="cite"><a href="#src-2">2</a></sup> A thread is one conversation. Memory that
+        lasts "across different conversations or sessions" is long-term memory, a separate idea that next Monday's page
+        names.<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>The turns sent back follow one rule that matters later on this page: for Nova, "the first message must
+        always use the user role".<sup class="cite"><a href="#src-1">1</a></sup> A user turn is what the customer
+        wrote; an assistant turn is a reply the model wrote earlier.</p>
+        <h3>Why a follow-up needs the conversation</h3>
+        <p>The help-centre chain cleans every message into one clear question before it searches, as Tuesday's page
+        built it. Customers do not write each message as a standalone question. They write "How long does a refund
+        take?" and then "and what if I paid with store credit?", and the second message only makes sense next to
+        the first.</p>
+        <p>The REPL below sends that follow-up twice through the chatbot of this page: once in a conversation
+        named <code>t1</code> that has just asked about refunds, once in a new conversation named
+        <code>t2</code>. Step 2 builds <code>build_graph</code> and <code>chat_turn</code>; here only the result
+        matters. Each call returns the conversation's state, and its <code>question</code> key holds what the clean
+        step wrote.</p>
+<pre><code>from chatbot import make_full_chain, make_model
+from memory import build_graph, chat_turn
+
+graph = build_graph(make_full_chain(), make_model(), "buffer")
+first = chat_turn(graph, "t1", "How long does a refund take?")
+print(chat_turn(graph, "t1", "and what if I paid with store credit?")["question"])
+print(chat_turn(graph, "t2", "and what if I paid with store credit?")["question"])</code></pre>
+<pre class="out">If I paid with store credit, when will the refund appear in my wallet?
+If I paid with store credit, how would that affect my order or purchase in the online shop?</pre>
+        <p>That is one recorded run; the wording varies. In <code>t1</code> the clean step saw the refund question
+        and wrote a standalone question, one that makes sense on its own, naming the refund and store credit. It did
+        so in 5 measured runs out of 5, and the answer cited <code>kb-012</code>, Refund timelines, each
+        time. In <code>t2</code> nothing said what "what if"
+        referred to, so the model guessed and the refund was lost.</p>
+        <p>In this chatbot, memory only has to help the clean step write a standalone question. Only that step reads the
+        conversation; the router, the search and the answer prompt work on the clean question as before. Step 5
+        shows the limit this design sets.</p>
+        <h3>Four words: state, node, checkpointer, thread</h3>
+        <p>The chatbot keeps its conversations with LangGraph, a library for programs built as a graph of steps.
+        LangGraph "manages short-term memory as part of the agent's state, persisted via thread-scoped
+        checkpoints".<sup class="cite"><a href="#src-3">3</a></sup> Four words carry that sentence:</p>
+        <table>
+          <thead><tr><th>Word</th><th>Meaning</th><th>In the chatbot</th></tr></thead>
+          <tbody>
+            <tr><td>state</td><td>"the shared data that nodes read and update"<sup class="cite"><a href="#src-4">4</a></sup></td><td>the conversation's messages, the last clean question, the cited ids</td></tr>
+            <tr><td>node</td><td>a function that "implement[s] a step of the graph"<sup class="cite"><a href="#src-4">4</a></sup></td><td><code>answer</code>, which runs Wednesday's chain once</td></tr>
+            <tr><td>checkpointer</td><td>saves a snapshot of the state after each step</td><td>an in-memory store of every conversation</td></tr>
+            <tr><td>thread</td><td>one conversation, named by its <code>thread_id</code></td><td><code>"terminal"</code>, <code>"t1"</code>, or one id per browser tab</td></tr>
+          </tbody>
+        </table>
+        <p>Every remembered message is sent again on every turn, so memory needs a limit. LangChain's guide warns
+        that a full history:<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <ul>
+          <li>"may not fit inside an LLM's context window"</li>
+          <li>distracts the model</li>
+          <li>brings "slower response times and higher costs"</li>
+        </ul>
+        <p>The guide answers with trimming, deleting and summarising messages, and steps 3 to 5 take one strategy
+        each:<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <ul>
+          <li>keep every message (step 3, the buffer)</li>
+          <li>keep the last few (step 4, trimmed on read)</li>
+          <li>summarise the older ones (step 5, a summary key and <code>RemoveMessage</code>)</li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The model is stateless; the program sends the earlier turns back on every call.</li>
+          <li>Without the conversation, a follow-up such as "what if" is rewritten into the wrong question.</li>
+          <li>LangGraph keeps each conversation's state in a checkpointer, one thread per conversation.</li>
+          <li>Every remembered message is re-sent each turn, so memory needs a limit.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>No, the model doesn't remember anything. Every call is stateless, so the conversation lives in my
+          program: I keep the messages and send the ones I choose back with each new message.</p>
+          <p>A follow-up like "and what if I paid with store credit?" means nothing on its own. Without the earlier
+          turn the cleaning step guesses and the search fetches the wrong articles. With it, the step writes a
+          standalone question about refund timing and retrieval works.</p>
+          <p>In LangGraph the conversation is the graph's state. Nodes are functions that update it, a checkpointer
+          saves it after every step, and a thread id says which conversation a call belongs to.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">ChatMessageHistory</div>
+        <h2>A conversation's messages: a graph, a checkpointer and a thread</h2>
+        <p>Memory needs somewhere to keep each conversation's messages. This step builds that store as a small
+        graph with one step, a checkpointer and a thread id, all in one new module, <code>memory.py</code>.</p>
+        <h3>Messages and MessagesState</h3>
+        <p>LangChain represents every turn as a message object. Week 9's first Bedrock call built two of them; the
+        third kind holds a reply the model wrote. Each carries its text in <code>content</code> and its kind in
+        <code>type</code>:</p>
+        <table>
+          <thead><tr><th>Class</th><th><code>type</code></th><th>Holds</th></tr></thead>
+          <tbody>
+            <tr><td><code>HumanMessage</code></td><td><code>"human"</code></td><td>what the customer wrote (the user turn)</td></tr>
+            <tr><td><code>AIMessage</code></td><td><code>"ai"</code></td><td>what the model answered (the assistant turn)</td></tr>
+            <tr><td><code>SystemMessage</code></td><td><code>"system"</code></td><td>instructions for the model, not part of the dialogue</td></tr>
+          </tbody>
+        </table>
+        <p>The graph's state is a class. <code>MessagesState</code> "is a prebuilt state with a single
+        <code>messages</code> key", and its reducer "appends new messages and updates existing ones by
+        ID".<sup class="cite"><a href="#src-4">4</a></sup> A reducer is the function that decides how a step's
+        update joins the stored value. Here a returned message is added to the list instead of replacing it. The
+        docs allow a subclass that adds keys:<sup class="cite"><a href="#src-4">4</a></sup></p>
+<pre><code>"""Remember a help-centre conversation with a small LangGraph graph."""
+from langchain_core.messages import AIMessage, RemoveMessage, get_buffer_string
+from langchain_core.messages.utils import trim_messages
+from langchain_core.output_parsers import StrOutputParser
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, MessagesState, StateGraph
+
+from audit import audit_record, mask_contact, write_log
+from prompts import SUMMARY_PROMPT
+
+
+class ChatState(MessagesState):
+    """One conversation: its messages, the last clean question, a summary and the cited ids."""
+    question: str
+    summary: str
+    sources: list[str]</code></pre>
+        <p><code>class ChatState(MessagesState):</code> makes a class that extends <code>MessagesState</code>: it
+        has the <code>messages</code> key and three more, each with a type annotation. Every extra key holds a plain
+        string or list of strings. Wednesday's <code>CitedAnswer</code> is a Pydantic object. In a run on the course
+        pins, an object like it in saved state printed "Deserializing unregistered type ... This will be blocked in a
+        future version" on every read. So the state keeps the answer's text and its ids only.</p>
+        <h3>A small graph around the chain</h3>
+        <p><code>build_graph</code> takes Wednesday's full chain and the model as arguments and wraps the chain in one
+        node. <code>memory.py</code> never imports <code>chatbot.py</code>, so the two files cannot import each
+        other in a loop.</p>
+<pre><code>def build_graph(chain, model, mode):
+    """Compile the chat graph for one memory mode, with an in-memory checkpointer."""
+
+    def answer(state):
+        """Answer the newest message with the conversation so far, and log it."""
+        history = get_buffer_string(recall(state["messages"][:-1], mode)) or "(none)"
+        if state.get("summary"):
+            history = f"Summary of earlier turns: {state['summary']}\n{history}"
+        result = chain.invoke({"message": state["messages"][-1].content, "history": history})
+        write_log(audit_record(result))
+        return {"question": result["question"], "sources": result["answer"].sources,
+                "messages": [AIMessage(result["answer"].answer)]}
+
+    builder = StateGraph(ChatState)
+    builder.add_node("answer", answer)
+    builder.add_edge(START, "answer")
+    return builder.compile(checkpointer=InMemorySaver())</code></pre>
+        <p>A node is a plain function that takes the state and returns only the keys it changes. <code>answer</code>
+        is defined inside <code>build_graph</code>, so it can use the outer function's <code>chain</code> and
+        <code>mode</code>. Its lines, in order:</p>
+        <ul>
+          <li><code>state["messages"][-1]</code> is the newest message; <code>[:-1]</code> is every earlier one, which
+          becomes the <code>history</code> text (step 3).</li>
+          <li><code>state.get("summary")</code> returns <code>None</code> when the key was never written, so the
+          summary line is added only in summary mode (step 5).</li>
+          <li>The chain runs once, and the node writes Wednesday's log line itself.</li>
+          <li>The return adds one <code>AIMessage</code> with the answer's text; the reducer appends it.</li>
+        </ul>
+        <p>The builder lines name the node, join <code>START</code>, "the virtual entry that delivers user input into
+        the graph", to it, and compile; "You must compile the graph before you invoke or stream
+        it".<sup class="cite"><a href="#src-4">4</a></sup> <code>add_edge(START, "answer")</code> adds an edge, the
+        arrow that says which step runs next. Compiling with <code>checkpointer=InMemorySaver()</code>
+        is the docs' way to add memory.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <p><code>print(graph.get_graph().draw_mermaid())</code> prints the graph's shape as Mermaid, a text format
+        for diagrams, with one line per edge and <code>__start__</code> and <code>__end__</code> for the start and
+        the end; among its lines:<sup class="cite"><a href="#src-7">7</a></sup></p>
+<pre class="out">	__start__ --> answer;
+	answer --> __end__;</pre>
+        <p>A node with no outgoing edge ends the run, so one call runs <code>answer</code> once and stops.</p>
+        <h3>One thread per conversation</h3>
+<pre><code>def chat_turn(graph, thread_id, message):
+    """Mask one customer message, send it on one thread and return the state."""
+    config = {"configurable": {"thread_id": thread_id}}
+    masked = {"role": "user", "content": mask_contact(message)}
+    return graph.invoke({"messages": [masked]}, config)</code></pre>
+        <p>The config names the conversation: "you must specify a thread_id as part of the configurable portion of
+        the config".<sup class="cite"><a href="#src-5">5</a></sup> The message is masked before the graph sees it,
+        so the saved conversation never holds an email address or a phone number. The dict with
+        <code>role</code> and <code>content</code> comes back as a <code>HumanMessage</code> with an id set.</p>
+        <p>After the two <code>t1</code> turns of step 1, the saved state can be read back.
+        <code>get_state</code> returns the latest checkpoint, a saved snapshot of the state, and its
+        <code>values</code> are the state's keys:<sup class="cite"><a href="#src-5">5</a></sup></p>
+<pre><code>cfg = {"configurable": {"thread_id": "t1"}}
+print(len(graph.get_state(cfg).values["messages"]))
+print([m.type for m in graph.get_state({"configurable": {"thread_id": "t2"}}).values["messages"]])
+graph.invoke({"messages": [{"role": "user", "content": "hi"}]})</code></pre>
+<pre class="out">4
+['human', 'ai']
+ValueError: Checkpointer requires one or more of the following 'configurable' keys: thread_id, checkpoint_ns, checkpoint_id</pre>
+        <p>Two turns on <code>t1</code> left four messages; <code>t2</code> holds only its own pair. The last line
+        has no config, so the checkpointer refuses: it cannot tell which conversation the message belongs to. A
+        typo is quieter: <code>"T1"</code> for <code>"t1"</code> starts a new, empty thread, whose
+        <code>get_state(...).values</code> is <code>{}</code>.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p><code>InMemorySaver</code> keeps checkpoints in RAM: "When the process restarts, all checkpoints are
+        lost".<sup class="cite"><a href="#src-8">8</a></sup> Every conversation ends when the program stops; a
+        checkpointer on a database is Friday's.</p>
+        <div class="callout">
+          <div class="k">Older code you will meet</div>
+          <p><code>from langchain_community.chat_message_histories import ChatMessageHistory</code> is an alias of
+          <code>InMemoryChatMessageHistory</code>, which "Stores messages in a memory list" through
+          <code>add_user_message</code>, <code>add_ai_message</code> and <code>messages</code>. It is "Deprecated
+          since version 1.6.4. Will be removed in version 2.0.0".<sup class="cite"><a href="#src-9">9</a></sup> It
+          often sits inside <code>RunnableWithMessageHistory(chain, get_session_history, ...)</code>, keyed by a
+          session id. The current form is a <code>MessagesState</code> graph compiled with a checkpointer, with the
+          session id as <code>thread_id</code>.</p>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>MessagesState holds a messages list whose reducer appends what a node returns.</li>
+          <li>The answer node wraps the unchanged chain and returns only the keys it changes.</li>
+          <li>A checkpointer saves each thread's state; the thread id in the config picks the conversation.</li>
+          <li>InMemorySaver loses every conversation when the process stops.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A conversation is a list of message objects: human messages are what the user wrote, AI messages what
+          the model replied, and system messages carry instructions. In LangGraph that list is the messages key of
+          the graph's state, and its reducer appends each new message.</p>
+          <p>Conversations are kept apart by thread id. I compile the graph with a checkpointer and pass the thread
+          id in the config on every call, so each thread has its own saved state.</p>
+          <p>The old chat history class is deprecated since langchain-core 1.6.4; a checkpointer replaces it. The
+          in-memory checkpointer loses everything when the process stops, so production needs a persistent one.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">ConversationBufferMemory</div>
+        <h2>Keep everything: buffer memory</h2>
+        <p>Buffer memory is the simplest strategy: send every earlier message of the conversation with each new
+        one. This step shows how the messages reach the clean step and what that costs as a chat grows.</p>
+        <h3>The history goes to the clean step as text</h3>
+        <p>The clean step's prompt in <code>prompts.py</code> gains one sentence and a second variable,
+        <code>history</code>:</p>
+<pre><code>CLEAN_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Rewrite the customer's message as one short, clear question about the online "
+               "shop. Keep every detail that matters. Reply with the question only. "
+               "Use the conversation so far to work out what the message refers to."),
+    ("human", "Conversation so far:\n{history}\n\nNew message: {message}"),
+])</code></pre>
+        <p>The human message now carries the conversation as text above the new message. <code>\n</code> inside a
+        Python string is a line break, so the model reads a labelled block, an empty line, then the message. Every
+        other prompt is unchanged: the answer prompt still reads only the clean question and the retrieved
+        articles.</p>
+        <p>The text comes from <code>get_buffer_string</code>, which converts "a sequence of messages to strings and
+        concatenate[s] them into one string", with the prefixes <code>Human</code> and <code>AI</code> by
+        default:<sup class="cite"><a href="#src-10">10</a></sup></p>
+<pre><code>from langchain_core.messages import AIMessage, HumanMessage, get_buffer_string
+
+print(repr(get_buffer_string([HumanMessage("q1"), AIMessage("a1")])))
+print(repr(get_buffer_string([])))</code></pre>
+<pre class="out">'Human: q1\nAI: a1'
+''</pre>
+        <p><code>repr</code> shows the string with its line break as <code>\n</code>: one line per message, each led
+        by its speaker. An empty list gives an empty string.<sup class="cite"><a href="#src-10">10</a></sup> An
+        empty string is falsy (it counts as false) and an <code>or</code> returns its first truthy operand, so the <code>answer</code>
+        node's <code>or "(none)"</code> sends the word <code>(none)</code> on a customer's first message.</p>
+        <p>Which messages go into that string is the memory mode's choice, made by <code>recall</code> in
+        <code>memory.py</code>:</p>
+<pre><code>def recall(messages, mode):
+    """Pick the earlier messages the clean step reads: all of them, or the last four."""
+    if mode == "window":
+        return trim_messages(messages, max_tokens=4, token_counter=len, start_on="human")
+    return messages</code></pre>
+        <p>In buffer mode, and in summary mode, <code>recall</code> returns every message it was given. The
+        <code>answer</code> node passes it <code>state["messages"][:-1]</code>, so the newest message is left out
+        of the history: it already goes in as <code>message</code>. On a second turn the history is the whole first
+        turn, <code>Human:</code> line and <code>AI:</code> line. <code>config.py</code> chooses the mode with
+        <code>MEMORY_MODE = "window"</code>; step 4 explains the window line.</p>
+        <h3>What turn 20 costs</h3>
+        <p>A buffer grows by two messages a turn, and the whole buffer is sent again every
+        turn.<sup class="cite"><a href="#src-2">2</a></sup> In one measured run on Nova Lite, with an earlier
+        wording of the clean prompt and answers of about 30 words, the clean step's input grew by about 38 tokens a
+        turn. A token is a piece of a word, the unit a model reads and bills. Beside it, a four-message window:</p>
+        <table>
+          <thead><tr><th>Turn</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+          <tbody>
+            <tr><td>Buffer, input tokens</td><td>53</td><td>91</td><td>129</td><td>167</td><td>205</td><td>243</td></tr>
+            <tr><td>Window of 4, input tokens</td><td>53</td><td>91</td><td>129</td><td>127</td><td>127</td><td>127</td></tr>
+          </tbody>
+        </table>
+        <p>The rows match until turn 3, because a window of four messages still holds all of them. A worked number:
+        at 38 tokens a turn, turn 20 under the buffer reads about 53 + 19 × 38 = 775 tokens, six times the window's
+        127. Real answers can run to the 400-token output cap, so a buffer can grow faster than this table.</p>
+        <p>Only the clean step reads the history, so only that call grows; the route, rewrite and answer calls cost
+        the same on turn 20 as on turn 1. Nova Lite's context window, the most tokens one call can read, is 300K
+        tokens.<sup class="cite"><a href="#src-11">11</a></sup> A help-centre chat never comes near it, but each
+        extra token adds time and money.</p>
+        <div class="ix-predict" data-q="The clean step read 53 input tokens on turn 1 and grows about 38 tokens a turn under the buffer. Roughly how many does it read on turn 11?" data-a="About 53 + 10 × 38 = 433 tokens. Turn 11 carries ten earlier turns. A four-message window would still read about 127."></div>
+        <p>Buffer memory fits short conversations, where nothing should be forgotten and the cost stays small. For
+        long chats the next two steps bound it.</p>
+        <div class="callout">
+          <div class="k">Older code you will meet</div>
+          <p><code>memory = ConversationBufferMemory()</code> handed to <code>ConversationChain(llm=llm,
+          memory=memory)</code> was the old pair. The memory class "simply stores the conversation history"; it is
+          deprecated since 0.3.1, removal in 2.0.0, with the advice "Use langchain.agents.create_agent
+          instead".<sup class="cite"><a href="#src-12">12</a></sup> LangChain 1 moved <code>ConversationChain</code>
+          to <code>langchain-classic</code> as a legacy chain.<sup class="cite"><a href="#src-13">13</a></sup> The
+          current form is <code>recall(messages, "buffer")</code>, which returns every message the checkpoint
+          holds.</p>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Buffer memory sends every earlier message with each new one.</li>
+          <li>get_buffer_string turns the messages into Human and AI lines for the clean prompt.</li>
+          <li>The clean step's input grew about 38 tokens a turn; a window levelled at 127.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Keep-everything memory sends the whole conversation with every new message. It's the simplest strategy
+          and it never forgets anything.</p>
+          <p>The cost is that each call grows. In my chatbot the cleaning step's input grew about 38 tokens per
+          turn, so turn 20 reads roughly six times what a four-message window reads, and every one of those tokens
+          is billed again on every turn.</p>
+          <p>I'd keep everything for short conversations of a few turns, and switch to a window or a summary for
+          anything longer.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">ConversationBufferWindowMemory</div>
+        <h2>Keep the last few messages: trim_messages on read</h2>
+        <p>Window memory sends only the most recent messages, so the cost per turn stops growing. It is the
+        chatbot's default mode, <code>MEMORY_MODE = "window"</code>, and it is one line of <code>recall</code>.</p>
+        <h3>Trimming on read</h3>
+        <p><code>trim_messages</code> "can be used to reduce the size of a chat history to a specified token or
+        message count".<sup class="cite"><a href="#src-14">14</a></sup> LangGraph's memory guide uses it inside a
+        node: "the node passes a trimmed message list to the model without removing messages from
+        state".<sup class="cite"><a href="#src-6">6</a></sup> That is trimming on read. The checkpoint keeps every
+        message; only what the model is sent is cut.</p>
+        <p>The REPL below seeds a thread with three turns and no model call. <code>update_state</code> "creates a
+        new checkpoint with the updated values", and the values "are passed through reducer functions", so the six
+        messages are appended as if three turns had run.<sup class="cite"><a href="#src-5">5</a></sup></p>
+<pre><code>from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages.utils import trim_messages
+
+window = build_graph(make_full_chain(), make_model(), "window")
+seed = {"configurable": {"thread_id": "w1"}}
+six = [HumanMessage("q1"), AIMessage("a1"), HumanMessage("q2"),
+       AIMessage("a2"), HumanMessage("q3"), AIMessage("a3")]
+window.update_state(seed, {"messages": six})
+msgs = window.get_state(seed).values["messages"]
+print([m.content for m in trim_messages(msgs, max_tokens=4, token_counter=len, start_on="human")])
+print(len(msgs))</code></pre>
+<pre class="out">['q2', 'a2', 'q3', 'a3']
+6</pre>
+        <p>The window holds the last two turns; the first turn, <code>q1</code> and <code>a1</code>, is left out.
+        The second line is the point of trimming on read: the saved state still holds all six messages. Changing the
+        mode later, or showing the whole conversation on a page, still works from the full record.</p>
+        <h3>Counting messages, and where the window starts</h3>
+        <p>Three arguments decide what comes back:<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <ul>
+          <li><code>max_tokens</code> is the limit, measured by <code>token_counter</code>.</li>
+          <li><code>token_counter=len</code>: "Set to <code>len</code> to count the number of messages", so
+          <code>max_tokens=4</code> means four messages.</li>
+          <li><code>start_on="human"</code>: "every message before the first occurrence of this type is
+          ignored".</li>
+        </ul>
+        <p><code>strategy</code> defaults to <code>'last'</code>, which keeps the end of the
+        history.<sup class="cite"><a href="#src-14">14</a></sup> An odd limit shows what <code>start_on</code> is
+        for. Run on the same six messages, <code>max_tokens=3</code> gives <code>['q3', 'a3']</code>, two messages,
+        not three. Without <code>start_on</code> it gives <code>['a2', 'q3', 'a3']</code>, an answer whose
+        question was cut off.</p>
+        <p>So <code>start_on="human"</code> drops the stray <code>a2</code> and the window always opens on a
+        question. That matters wherever a window is sent as chat turns, because for Nova "the first message must
+        always use the user role".<sup class="cite"><a href="#src-1">1</a></sup> Here the window goes in as text, so
+        the rule would not raise an error, although a history that opens on a reply still reads badly.</p>
+        <div class="ix-predict" data-q="The same six messages, q1 a1 q2 a2 q3 a3, trimmed with max_tokens=5, token_counter=len, start_on=&quot;human&quot;. What comes back?" data-a="['q2', 'a2', 'q3', 'a3']. The last five are a1 q2 a2 q3 a3; start_on drops a1, the message before the first human one, so four are left."></div>
+        <h3>What the window forgets</h3>
+        <p>A window hides anything older than its limit from the model. In one measured run, a
+        thread held three turns: order 1042, a change of address, and a refund ("5 to 10 business days."). Then came
+        "and with store credit?". The clean step received only the address and refund turns, and the checkpoint then
+        held eight messages.</p>
+        <p>The refund turn, which the follow-up refers to, was still in the window. A later "and when will it
+        arrive?" about the order would have nothing to go on: <code>1042</code> sits in the checkpoint but no
+        longer reaches the clean step. The trade-off is a flat cost per turn, 127 tokens from turn 4 in step 3's table, against losing the
+        start of the conversation word for word.</p>
+        <p>Counting real tokens instead of messages bounds the cost exactly. The same call with a token-counting
+        function as <code>token_counter</code> and a larger <code>max_tokens</code> limits tokens rather than
+        messages.<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <div class="callout">
+          <div class="k">Older code you will meet</div>
+          <p><code>ConversationBufferWindowMemory(k=5)</code> was the old window class, "Use to keep track of the
+          last k turns of a conversation"; it is deprecated since 0.3.1, removal in
+          2.0.0.<sup class="cite"><a href="#src-15">15</a></sup> Watch the unit when you port it:</p>
+          <table>
+            <thead><tr><th>Form</th><th>The limit counts</th><th>Example value</th></tr></thead>
+            <tbody>
+              <tr><td><code>ConversationBufferWindowMemory(k=...)</code></td><td>turns</td><td><code>k=5</code>: 5 turns, ten messages</td></tr>
+              <tr><td><code>trim_messages(..., max_tokens=4, token_counter=len)</code></td><td>messages</td><td>4 messages, two turns</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>trim_messages cuts what the model is sent; the checkpoint keeps every message.</li>
+          <li>With token_counter=len, max_tokens counts messages, so 4 is two turns.</li>
+          <li>start_on="human" drops a leading reply, so an odd limit returns one message fewer.</li>
+          <li>The cost per turn is flat, but anything older than the window is out of view.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Window memory sends only the last few messages. The cost per turn is flat, but anything older is out
+          of the model's view, so a follow-up about the first turn, like an order number, can't be resolved.</p>
+          <p>I trim on read rather than deleting, so the saved conversation stays complete. I can still show it on a
+          page or switch strategy later, and only what goes to the model is cut.</p>
+          <p>With a limit of three messages I get two back, because the last three start with an AI reply and I set
+          the window to start on a human message, so that reply is dropped.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">ConversationSummaryMemory</div>
+        <h2>Summarise the older turns: a summary key and RemoveMessage</h2>
+        <p>A window forgets the start of a conversation and a buffer keeps every word of it. Summary memory sits in
+        between: the model writes a short summary of the older turns into a <code>summary</code> key, and the latest
+        messages stay word for word. LangChain's guide lists summarising beside trimming and
+        deleting.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <h3>The summarise node</h3>
+        <p>Summary mode adds a second node to the graph. It is defined inside <code>build_graph</code>, after
+        <code>answer</code>, and three builder lines run it after <code>answer</code> in summary mode only:</p>
+<pre><code>    def summarise(state):
+        """Past six messages, fold all but the last two into the summary and remove them."""
+        if len(state["messages"]) &lt;= 6:
+            return {}
+        older = state["messages"][:-2]
+        text = (SUMMARY_PROMPT | model | StrOutputParser()).invoke(
+            {"summary": state.get("summary") or "(none)", "history": get_buffer_string(older)})
+        return {"summary": text, "messages": [RemoveMessage(id=m.id) for m in older]}
+
+    builder = StateGraph(ChatState)
+    builder.add_node("answer", answer)
+    builder.add_edge(START, "answer")
+    if mode == "summary":
+        builder.add_node("summarise", summarise)
+        builder.add_edge("answer", "summarise")
+    return builder.compile(checkpointer=InMemorySaver())</code></pre>
+        <p>Read it from the top. Six messages or fewer, the node returns <code>{}</code>: no key changes and no model
+        call. Past six, <code>[:-2]</code>, a negative slice, takes every message except the last two. One Nova Lite
+        call folds them, with the earlier summary if any, into a new <code>summary</code>. The Mermaid text now ends
+        <code>answer --> summarise;</code> and <code>summarise --> __end__;</code>.</p>
+        <p>The return deletes the folded messages. <code>RemoveMessage</code> is the "Message responsible for
+        deleting other messages", and its <code>id</code> is "The ID of the message to
+        remove".<sup class="cite"><a href="#src-16">16</a></sup> A node cannot shrink the list by returning fewer
+        messages, because the reducer "appends new messages and updates existing ones by
+        ID".<sup class="cite"><a href="#src-4">4</a></sup> A shorter list deletes nothing; a deletion marker per id
+        does. A snippet in LangGraph's memory guide uses the same <code>summary: str</code> key and removes the same
+        <code>[:-2]</code> with <code>RemoveMessage</code>.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <p>The summary's prompt in <code>prompts.py</code> takes both values as text:</p>
+<pre><code>SUMMARY_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Summarise this conversation between a customer and an online shop's help "
+               "centre in at most three sentences. Keep order numbers and what was already "
+               "answered."),
+    ("human", "Earlier summary: {summary}\n\nConversation:\n{history}\n\nWrite the summary now."),
+])</code></pre>
+        <p>The system text asks for order numbers by name, because those are what a later follow-up refers to. The
+        prompt ends with a human message on purpose. For Nova a final assistant message is a prefill, and "the
+        model will continue its response from the provided content".<sup class="cite"><a href="#src-1">1</a></sup>
+        A prefill is the start of a reply that the model is asked to finish; ending on the user's turn asks for a
+        summary instead.</p>
+        <h3>Four turns, folded</h3>
+<pre><code>graph = build_graph(make_full_chain(), make_model(), "summary")
+for message in ["Where is order 1042? It has not arrived yet.",
+                "Can I change the delivery address?",
+                "How long does a refund take?",
+                "and what if I paid with store credit?"]:
+    state = chat_turn(graph, "s1", message)
+    print(len(state["messages"]), "1042" in state.get("summary", ""))
+
+print(state["summary"])</code></pre>
+<pre class="out">2 False
+4 False
+6 False
+2 True
+The customer inquired about the status of order 1042, which had not yet arrived, and was informed to report a problem if it did not arrive within ten business days after dispatch. The customer also asked if they could change the delivery address, and was told they could do so before dispatch by editing the address in the Orders section. Lastly, the customer asked about the refund process, and was informed that refunds typically take 5 to 10 business days for card payments and are immediate for store credit.</pre>
+        <p>Each turn adds two messages. The fourth turn reached eight, so <code>summarise</code> folded the first six
+        and left two, and the summary now holds <code>1042</code>. The summary is one recorded run; its wording
+        varies, but <code>1042</code> survived in both measured runs.
+        That fourth turn cost one more model call: five instead of the chain's usual four.</p>
+        <p>Memory still reaches only the clean step. Asked "Which order number was I asking about?" after those
+        turns, the chatbot answered "I do not have the specific order number ...", with <code>1042</code> in the
+        summary. That question is about the conversation, so it retrieves no article, and the answer prompt never
+        sees the history.</p>
+        <h3>Choosing between buffer, window and summary</h3>
+        <table>
+          <thead><tr><th>Mode</th><th>The clean step gets</th><th>Extra model calls</th><th>What is lost</th></tr></thead>
+          <tbody>
+            <tr><td><code>buffer</code></td><td>every earlier message</td><td>none</td><td>nothing, but every call grows</td></tr>
+            <tr><td><code>window</code></td><td>the last four messages</td><td>none</td><td>everything older, from the model's view</td></tr>
+            <tr><td><code>summary</code></td><td>the summary, then the messages since the last fold</td><td>one on each turn that passes six messages</td><td>details the summary left out; folded messages are gone</td></tr>
+          </tbody>
+        </table>
+        <p>A summary keeps the gist of many turns where a window keeps the last few word for word. It is lossy: a
+        detail the model left out is gone for good, because the folded messages were deleted from the state.</p>
+        <div class="callout">
+          <div class="k">Older code you will meet</div>
+          <p><code>ConversationSummaryMemory(llm=llm)</code>, with its summary kept in a <code>buffer</code> string,
+          "Continually summarizes the conversation history". It is deprecated since 0.3.1, removal in 2.0.0, with
+          <code>create_agent</code> "with checkpointing or the <code>Store</code> API" as the
+          alternative.<sup class="cite"><a href="#src-17">17</a></sup> The current form is a <code>summary</code>
+          key, one summary call, and <code>RemoveMessage</code> for the folded messages. Friday's page meets the
+          built-in agent form of the same idea.</p>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Past six messages, summarise folds all but the last two into a summary key.</li>
+          <li>RemoveMessage deletes by id; returning a shorter list deletes nothing.</li>
+          <li>The summary prompt ends with a human message, or Nova continues the last answer.</li>
+          <li>A summary costs one more call when it folds and can drop details.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Summary memory folds the older turns into a short summary the model writes and keeps the last couple of
+          messages word for word. A long conversation stays short, for one extra model call each time it folds.</p>
+          <p>It's lossy. If the summary leaves a detail out, it's gone, because I delete the folded messages, whereas
+          a window keeps recent messages exactly. A window forgets everything old; a summary keeps the gist of
+          everything.</p>
+          <p>The node returns a RemoveMessage per folded id, because the messages reducer appends and updates by id.
+          Returning a shorter list would delete nothing.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Streamlit</div>
+        <h2>Streamlit: a chat page over the same graph</h2>
+        <p>Streamlit is a Python library that turns a script into a web page served from your own machine. The
+        chatbot's page, <code>app.py</code>, calls the same <code>build_graph</code> and <code>chat_turn</code> as
+        the terminal loop, so masking and the log line hold on both.</p>
+        <h3>A script that runs again on every message</h3>
+        <p>"Streamlit apps are Python scripts that run from top to bottom", and "Every time a user interacts with a
+        widget, your script is re-executed".<sup class="cite"><a href="#src-18">18</a></sup> A widget is an input
+        on the page, such as a button or the chat box. Sending a message reruns the whole file.</p>
+<pre><code>"""A Streamlit chat page for the help-centre chatbot, one conversation per browser tab."""
+import uuid
+
+import streamlit as st
+
+from chatbot import make_full_chain, make_model
+from config import MEMORY_MODE
+from memory import build_graph, chat_turn
+
+
+@st.cache_resource
+def get_graph():
+    """Build the graph and its checkpointer once, shared by every tab of this server."""
+    return build_graph(make_full_chain(), make_model(), MEMORY_MODE)
+
+
+graph = get_graph()
+st.title("Help centre assistant")
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = str(uuid.uuid4())
+if st.sidebar.button("New conversation"):
+    st.session_state.thread_id = str(uuid.uuid4())
+config = {"configurable": {"thread_id": st.session_state.thread_id}}
+state = graph.get_state(config).values
+if state.get("summary"):
+    st.info(state["summary"])
+for past in state.get("messages", []):
+    with st.chat_message(past.type):
+        st.write(past.content)
+message = st.chat_input("Ask about orders, refunds or your account")
+if message:
+    with st.chat_message("human"):
+        st.write(message)
+    with st.spinner("Searching the help centre..."):
+        state = chat_turn(graph, st.session_state.thread_id, message)
+    with st.chat_message("ai"):
+        st.write(state["messages"][-1].content)
+        st.caption("Sources: " + (", ".join(state["sources"]) or "none"))</code></pre>
+        <p>Read it as one rerun after a message. The page reads this tab's thread from the checkpoint and redraws
+        every saved message; a thread never used gives <code>{}</code>, so nothing is drawn. Then
+        <code>st.chat_input</code> returns the new text, and the <code>if message:</code> block answers it once.
+        The elements it uses:</p>
+        <ul>
+          <li><code>st.chat_message(name)</code>: a message bubble; "human" or "ai" enable "preset styling and
+          avatars", so a message's <code>type</code> works as the name.<sup class="cite"><a href="#src-19">19</a></sup></li>
+          <li><code>st.chat_input</code>: the message box, "pinned to the bottom of the page"; it returns
+          <code>None</code> unless a message was submitted "in the last rerun".<sup class="cite"><a href="#src-20">20</a></sup></li>
+          <li><code>st.spinner</code>: "a loading spinner while executing a block of code", here the model
+          calls.<sup class="cite"><a href="#src-21">21</a></sup></li>
+          <li><code>st.caption</code> shows "text in small font", the cited ids; <code>st.info</code> shows "an
+          informational message", the summary.<sup class="cite"><a href="#src-22">22</a></sup><sup class="cite"><a href="#src-23">23</a></sup></li>
+        </ul>
+        <p>Only the newest answer carries its <code>Sources:</code> line, because earlier turns are redrawn from the
+        messages, which hold text only. In summary mode the summary box matters: the folded messages are gone from
+        the state, so a rerun after the fourth message redraws only the last two.</p>
+        <h3>One cached graph, one thread id per tab</h3>
+        <p>A rerun resets every ordinary variable, so the two things that must last are kept in two different
+        places:</p>
+        <table>
+          <thead><tr><th>Kept in</th><th>What</th><th>Shared by</th><th>Lost when</th></tr></thead>
+          <tbody>
+            <tr><td><code>@st.cache_resource</code></td><td>the graph and its <code>InMemorySaver</code></td><td>every tab of the server</td><td>the server stops</td></tr>
+            <tr><td><code>st.session_state</code></td><td>this tab's <code>thread_id</code></td><td>one browser tab</td><td>the tab is closed or reloaded</td></tr>
+          </tbody>
+        </table>
+        <p>Cached resources "are shared across all users, sessions, and reruns" and "act like singletons and can
+        mutate", so they "must be thread-safe".<sup class="cite"><a href="#src-24">24</a></sup> A singleton is the
+        one copy of an object that everything uses; thread-safe means several sessions can use it at once without
+        corrupting it. Without the decorator, every rerun would build a new graph with a new, empty checkpointer,
+        and the page would forget each turn.</p>
+        <p>For Session State, "a new session is created" for each browser tab, and its values "persist across
+        full-script and fragment reruns".<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <p><code>uuid.uuid4()</code> makes a random id, so each tab gets its own thread. The <code>not in</code>
+        guard creates it once per tab; "New conversation" makes a new one. Two tabs share one graph and hold
+        two conversations. Changing <code>MEMORY_MODE</code> needs a server restart, since the cached graph is
+        built once, and a restart empties every thread.</p>
+        <p>Streamlit's own chat tutorial keeps a list in <code>st.session_state.messages</code> and writes
+        <code>if prompt := st.chat_input("What is up?"):</code>.<sup class="cite"><a href="#src-26">26</a></sup>
+        The <code>:=</code> operator assigns and tests in one line. That is the shape you will meet; here the
+        checkpoint holds the messages instead.</p>
+        <h3>Running and stopping the page</h3>
+<pre><code>python -m pip install -r requirements.txt
+streamlit run app.py</code></pre>
+        <p><code>requirements.txt</code> gains <code>streamlit==1.68.0</code>, which needs Python 3.11 or
+        later.<sup class="cite"><a href="#src-27">27</a></sup> A pip dry run on the course pins added 14
+        packages, pandas and pyarrow among them, about 69 MB to download. <code>streamlit run</code> starts "a local Streamlit server", and the
+        app opens "in a new tab in your default web browser".<sup class="cite"><a href="#src-28">28</a></sup></p>
+        <p>In the course's own runs, the first <code>streamlit run</code> on a machine waited at an
+        <code>Email:</code> prompt, and Enter skipped it. The terminal then prints
+        <code>Local URL: http://localhost:8501</code>, where 8501 is the port, the number that tells the machine
+        which program a request is for. Run it from <code>rag-chatbot/</code>, or <code>chroma/</code> and
+        <code>logs/</code> resolve to the wrong folder. Ctrl+C stops the server; one left running keeps 8501, and the
+        next serves on 8502. Putting the page on a server is week 11's.</p>
+        <h3>Testing the page without a browser: AppTest</h3>
+        <p><code>AppTest</code> is "A simulated Streamlit app to check the correctness of displayed elements and
+        outputs". <code>AppTest.from_file</code> has a default timeout of 3 seconds, and "AppTest.run() must be
+        manually called after updating a widget value".<sup class="cite"><a href="#src-29">29</a></sup></p>
+<pre><code>from streamlit.testing.v1 import AppTest
+
+at = AppTest.from_file("app.py", default_timeout=60).run()
+at.chat_input[0].set_value("How long does a refund take?").run()
+print([m.name for m in at.chat_message], at.caption[0].value)
+at.chat_input[0].set_value("and what if I paid with store credit?").run()
+print([m.name for m in at.chat_message])
+other = AppTest.from_file("app.py", default_timeout=60).run()
+print(len(other.chat_message))
+at.sidebar.button[0].click().run()
+print(len(at.chat_message))</code></pre>
+<pre class="out">['human', 'ai'] Sources: kb-012
+['human', 'ai', 'human', 'ai']
+0
+0</pre>
+        <p>One message drew a human and an AI bubble, citing <code>kb-012</code> in one recorded run; the follow-up
+        made four. A second <code>AppTest</code> is a new session with its own thread id, so it shows nothing, and
+        the sidebar button started a new, empty thread. Sixty seconds leaves room for the Bedrock calls. A "missing
+        ScriptRunContext" warning is harmless, since no server runs.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A Streamlit script runs top to bottom again on every message or click.</li>
+          <li>One cached graph per server; one thread id per tab in session state.</li>
+          <li>The page redraws the conversation from the checkpoint with get_state.</li>
+          <li>AppTest drives the page from Python and reads back the bubbles and captions.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>When the user sends a message, Streamlit reruns the whole script from the top. The chat input returns
+          the new text on that rerun, so my code answers it once, and the earlier messages are redrawn from the
+          saved conversation.</p>
+          <p>The graph is cached with cache_resource because it should be built once and shared by every tab, with
+          its checkpointer. The thread id lives in session state because each tab is its own conversation.</p>
+          <p>To test without a browser I use AppTest: it runs the script, sets the chat input, reruns, and lets me
+          check the message names and the caption with the cited id.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Contributing to LangChain</div>
+        <h2>Adding to the LangChain open-source project</h2>
+        <p>LangChain is open source: anyone can read its code and propose changes. Its maintainers handle an old API the way the memory classes on this page show: each one stays in place,
+        marked deprecated, with a removal version and a pointer to its replacement.<sup class="cite"><a href="#src-12">12</a></sup><sup class="cite"><a href="#src-9">9</a></sup>
+        A deprecation is a library's notice that a feature still works but will be removed in a stated later
+        version.</p>
+        <h3>Ways to contribute, smallest first</h3>
+        <p>LangChain's contributing guide lists these ways to help:<sup class="cite"><a href="#src-30">30</a></sup></p>
+        <ul>
+          <li>Report a bug.</li>
+          <li>Suggest a feature.</li>
+          <li>Improve the documentation.</li>
+          <li>Contribute code.</li>
+          <li>Build a new integration with another service, published as your own package: "New integrations are
+          not accepted as PRs to <code>langchain-ai</code> repos".</li>
+        </ul>
+        <p>The size of a change decides the process. "You can submit pull requests for typos and small fixes
+        directly, without an issue". Larger changes "require a linked issue and maintainer approval before you open
+        a pull request".<sup class="cite"><a href="#src-30">30</a></sup> An issue is a ticket on the project's
+        GitHub page that describes a bug or a request. A pull request is a proposal to merge your branch into the
+        project, which maintainers review first.</p>
+        <p>A first contribution is therefore usually a documentation fix or a clear bug report. AI tools may help if
+        you "verify every change", and the guide says "Do not submit bulk, unreviewed generated
+        content".<sup class="cite"><a href="#src-30">30</a></sup> A maintainer reviews each pull request by hand, so
+        a change nobody checked wastes their time.</p>
+        <h3>A first pull request, step by step</h3>
+        <p>A fork is your own copy of someone else's repository on GitHub, one you can push to. The guide's first
+        pull request runs in this order:<sup class="cite"><a href="#src-31">31</a></sup></p>
+        <ol>
+          <li>Reproduce the bug reliably, before you clone anything.</li>
+          <li>Fork the repository to your personal account; a fork owned by an organisation stops maintainers from
+          editing your branch.</li>
+          <li>Clone your fork and change into the package you are fixing, since the repository holds many
+          packages.</li>
+          <li>Install with <code>uv sync --all-groups</code> and run <code>make test</code> once as a baseline.</li>
+          <li>Make a branch, write a unit test that fails because of the bug, then the smallest fix that makes it
+          pass.</li>
+          <li>Run <code>make format</code>, <code>make lint</code> and <code>make test</code>.</li>
+          <li>Open the pull request from the template, with <code>Fixes #ISSUE_NUMBER</code> in the
+          description.</li>
+        </ol>
+<pre><code>git clone https://github.com/your-username/name-of-forked-repo.git
+cd name-of-forked-repo/libs/core
+uv sync --all-groups
+make test
+git checkout -b your-username/short-bugfix-name
+make format
+make lint
+make test</code></pre>
+        <p><code>libs/core</code> is the folder of langchain-core, the package of "Base interfaces and core
+        abstractions". <code>uv</code> is the package manager the project uses, and <code>make</code>
+        runs a named command from the project's list of commands.<sup class="cite"><a href="#src-31">31</a></sup>
+        <code>git checkout -b</code> makes a new branch and switches to it, like <code>git switch -c</code>. The
+        first <code>make test</code> shows which tests passed before your change; the last one must pass with your
+        new test included.</p>
+        <p><code>Fixes #ISSUE_NUMBER</code> links the pull request to its issue, so a reviewer sees what the change
+        is for.<sup class="cite"><a href="#src-31">31</a></sup> The loop is the one this course uses for every
+        change: a branch, commits, a push and a merge. Here the merge goes through a reviewed pull request from
+        your fork.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Typos and small fixes need no issue; larger changes need a linked, approved issue first.</li>
+          <li>Fork to a personal account, so maintainers can edit your branch.</li>
+          <li>Run the tests before and after, with a failing test written before the fix.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>For a bug fix I'd fork the repository to my own account, clone the fork, and run the package's tests
+          once as a baseline. Then I'd write a test that fails because of the bug, make the smallest fix, run format,
+          lint and the tests, and open a pull request that links the issue.</p>
+          <p>I fork because I can't push to the main repository. The fork is a copy I can push to, and the pull
+          request proposes my branch to the maintainers.</p>
+          <p>For anything bigger than a typo they expect a linked issue they've approved, a focused change with a
+          test, and a description that says what it fixes.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t1" data-title="Introduction to memory" data-q="The help-centre chatbot answered &quot;How long does a refund take?&quot; on thread &lt;code&gt;t1&lt;/code&gt;. The customer&#x27;s next message, &quot;and what if I paid with store credit?&quot;, went out on a new thread, and the clean step wrote a question that lost the refund. What makes the follow-up come out right?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t1" value="0"> Resend it alone, since Nova Lite remembers the earlier call.</label></li>
+            <li><label><input type="radio" name="t1" value="1"> Send it on <code>t1</code>, so the earlier turns go with it.</label></li>
+            <li><label><input type="radio" name="t1" value="2"> Give the conversation to the answer prompt, not the clean step.</label></li>
+            <li><label><input type="radio" name="t1" value="3"> Give each message a new thread id to keep calls small.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "The model keeps nothing between calls, so the program has to send the earlier turns back, and thread &lt;code&gt;t1&lt;/code&gt; is the conversation that holds the refund question. Only the clean step reads the conversation, so it is the step that needs it to write a standalone question; the search and the answer work on what it wrote."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="A conversation&#x27;s messages" data-q="Write &lt;code&gt;save_turn(threads, thread_id, question, answer)&lt;/code&gt;, the job a checkpointer does for each thread. &lt;code&gt;threads&lt;/code&gt; is a dict of thread id to a list of messages, and each message is a dict with &lt;code&gt;&quot;type&quot;&lt;/code&gt; (&lt;code&gt;&quot;human&quot;&lt;/code&gt; or &lt;code&gt;&quot;ai&quot;&lt;/code&gt;) and &lt;code&gt;&quot;content&quot;&lt;/code&gt;. Add the customer&#x27;s question as a human message and the reply as an ai message to the end of that thread&#x27;s list, starting a new list for a thread id the dict does not hold yet, and return the thread&#x27;s list. Raise &lt;code&gt;ValueError&lt;/code&gt; when &lt;code&gt;thread_id&lt;/code&gt; is &lt;code&gt;None&lt;/code&gt; or empty. For example, on an empty dict, &lt;code&gt;save_turn(threads, &quot;t1&quot;, &quot;How long does a refund take?&quot;, &quot;5 to 10 business days.&quot;)&lt;/code&gt; leaves &lt;code&gt;threads[&quot;t1&quot;]&lt;/code&gt; holding &lt;code&gt;[{&quot;type&quot;: &quot;human&quot;, &quot;content&quot;: &quot;How long does a refund take?&quot;}, {&quot;type&quot;: &quot;ai&quot;, &quot;content&quot;: &quot;5 to 10 business days.&quot;}]&lt;/code&gt;.">
+<pre class="task-starter"><code>def save_turn(threads, thread_id, question, answer):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>threads = {}
+save_turn(threads, "t1", "How long does a refund take?", "5 to 10 business days.")
+save_turn(threads, "t1", "and what if I paid with store credit?", "A store credit refund reaches your wallet at once.")
+latest = save_turn(threads, "t2", "Can I change the delivery address?", "Yes, before dispatch, in Orders.")
+assert threads["t1"] == [{"type": "human", "content": "How long does a refund take?"}, {"type": "ai", "content": "5 to 10 business days."}, {"type": "human", "content": "and what if I paid with store credit?"}, {"type": "ai", "content": "A store credit refund reaches your wallet at once."}], "two turns on \"t1\" leave four messages: question, reply, question, reply"
+assert threads["t2"] == [{"type": "human", "content": "Can I change the delivery address?"}, {"type": "ai", "content": "Yes, before dispatch, in Orders."}], "a turn on \"t2\" holds only its own question and reply"
+assert latest == threads["t2"], "returns the thread's list of messages"
+assert raises(ValueError, save_turn, {}, None, "hi", "Hello.") and raises(ValueError, save_turn, {}, "", "hi", "Hello."), "raises ValueError when the thread id is None or empty"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t3" data-title="Buffer memory" data-q="Write &lt;code&gt;history_text(messages)&lt;/code&gt;, which builds the history text the clean step reads. &lt;code&gt;messages&lt;/code&gt; is a list of &lt;code&gt;(type, content)&lt;/code&gt; pairs, with &lt;code&gt;type&lt;/code&gt; either &lt;code&gt;&quot;human&quot;&lt;/code&gt; or &lt;code&gt;&quot;ai&quot;&lt;/code&gt; and the customer&#x27;s newest message last. Leave the newest message out, since it goes in as the message, and return one line per earlier message: &lt;code&gt;&quot;Human: &quot;&lt;/code&gt; or &lt;code&gt;&quot;AI: &quot;&lt;/code&gt; followed by its content, with the lines joined by &lt;code&gt;&quot;\n&quot;&lt;/code&gt;. When there is no earlier message, return &lt;code&gt;&quot;(none)&quot;&lt;/code&gt;. For example, &lt;code&gt;history_text([(&quot;human&quot;, &quot;q1&quot;), (&quot;ai&quot;, &quot;a1&quot;), (&quot;human&quot;, &quot;q2&quot;)])&lt;/code&gt; returns &lt;code&gt;&quot;Human: q1\nAI: a1&quot;&lt;/code&gt;.">
+<pre class="task-starter"><code>def history_text(messages):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert history_text([("human", "How long does a refund take?"), ("ai", "5 to 10 business days."), ("human", "and what if I paid with store credit?")]) == "Human: How long does a refund take?\nAI: 5 to 10 business days.", "leaves the newest message out: it goes in as the message"
+assert history_text([("human", "q1"), ("ai", "a1"), ("human", "q2"), ("ai", "a2"), ("human", "q3")]) == "Human: q1\nAI: a1\nHuman: q2\nAI: a2", "starts each line with \"Human: \" or \"AI: \" and puts one line break between lines"
+assert history_text([("human", "How long does a refund take?")]) == "(none)", "returns \"(none)\" when there is no earlier message"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t4" data-title="Window memory" data-q="Write &lt;code&gt;window(messages, max_messages)&lt;/code&gt;, the rule &lt;code&gt;trim_messages&lt;/code&gt; follows with &lt;code&gt;token_counter=len&lt;/code&gt; and &lt;code&gt;start_on=&quot;human&quot;&lt;/code&gt;. &lt;code&gt;messages&lt;/code&gt; is a list of &lt;code&gt;(type, content)&lt;/code&gt; pairs. Take the last &lt;code&gt;max_messages&lt;/code&gt; messages, drop any &lt;code&gt;&quot;ai&quot;&lt;/code&gt; messages at the start of them so the window opens on a human message, and return the result as a list. Leave the list you were given as it was: trimming happens on read. For example, with &lt;code&gt;six = [(&quot;human&quot;, &quot;q1&quot;), (&quot;ai&quot;, &quot;a1&quot;), (&quot;human&quot;, &quot;q2&quot;), (&quot;ai&quot;, &quot;a2&quot;), (&quot;human&quot;, &quot;q3&quot;), (&quot;ai&quot;, &quot;a3&quot;)]&lt;/code&gt;, &lt;code&gt;window(six, 4)&lt;/code&gt; returns &lt;code&gt;[(&quot;human&quot;, &quot;q2&quot;), (&quot;ai&quot;, &quot;a2&quot;), (&quot;human&quot;, &quot;q3&quot;), (&quot;ai&quot;, &quot;a3&quot;)]&lt;/code&gt; and &lt;code&gt;window(six, 3)&lt;/code&gt; returns &lt;code&gt;[(&quot;human&quot;, &quot;q3&quot;), (&quot;ai&quot;, &quot;a3&quot;)]&lt;/code&gt;.">
+<pre class="task-starter"><code>def window(messages, max_messages):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>SIX = (("human", "q1"), ("ai", "a1"), ("human", "q2"), ("ai", "a2"), ("human", "q3"), ("ai", "a3"))
+assert window(list(SIX), 4) == [("human", "q2"), ("ai", "a2"), ("human", "q3"), ("ai", "a3")], "counts messages, not turns: 4 keeps the last four messages"
+assert window(list(SIX), 3) == [("human", "q3"), ("ai", "a3")], "drops an ai message at the start, so the window opens on a human message"
+saved = list(SIX)
+trimmed = window(saved, 4)
+assert saved == list(SIX), "leaves the list it was given holding all six messages"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t5" data-title="Summary memory" data-q="Write &lt;code&gt;fold_update(messages, summary)&lt;/code&gt;, the update the &lt;code&gt;summarise&lt;/code&gt; node returns, with the summary text passed in instead of written by a model call. &lt;code&gt;messages&lt;/code&gt; is a list of dicts with &lt;code&gt;&quot;id&quot;&lt;/code&gt;, &lt;code&gt;&quot;type&quot;&lt;/code&gt; and &lt;code&gt;&quot;content&quot;&lt;/code&gt;. With six messages or fewer, return &lt;code&gt;{}&lt;/code&gt;. Past six, return &lt;code&gt;{&quot;summary&quot;: summary, &quot;remove&quot;: ids}&lt;/code&gt;, where &lt;code&gt;ids&lt;/code&gt; is the list of the ids of every message except the last two, oldest first. For example, with eight messages whose ids are &lt;code&gt;&quot;m1&quot;&lt;/code&gt; to &lt;code&gt;&quot;m8&quot;&lt;/code&gt;, &lt;code&gt;fold_update(msgs, &quot;Order 1042 ...&quot;)&lt;/code&gt; returns &lt;code&gt;{&quot;summary&quot;: &quot;Order 1042 ...&quot;, &quot;remove&quot;: [&quot;m1&quot;, &quot;m2&quot;, &quot;m3&quot;, &quot;m4&quot;, &quot;m5&quot;, &quot;m6&quot;]}&lt;/code&gt;.">
+<pre class="task-starter"><code>def fold_update(messages, summary):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>msgs = [{"id": "m" + str(n), "type": "human" if n % 2 else "ai", "content": "turn " + str(n)} for n in range(1, 9)]
+assert fold_update(msgs[:6], "Order 1042 ...") == {}, "leaves six messages alone: no summary and nothing removed"
+assert fold_update(msgs, "Order 1042 ...")["remove"] == ["m1", "m2", "m3", "m4", "m5", "m6"], "past six, names the id of every message but the last two, oldest first"
+assert fold_update(msgs, "Order 1042 ...") == {"summary": "Order 1042 ...", "remove": ["m1", "m2", "m3", "m4", "m5", "m6"]}, "returns the summary and the ids to remove, not the messages to keep"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t6" data-title="Streamlit" data-q="Every message reruns &lt;code&gt;app.py&lt;/code&gt; from the top. The page must keep each browser tab&#x27;s conversation across those reruns, and two tabs must hold two conversations. Where do the graph and the thread id line, &lt;code&gt;st.session_state.thread_id = str(uuid.uuid4())&lt;/code&gt;, go? The guard is &lt;code&gt;if &quot;thread_id&quot; not in st.session_state:&lt;/code&gt;.">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t6" value="0"> <code>graph = build_graph(...)</code> at the top; thread id line inside the <code>not in</code> guard.</label></li>
+            <li><label><input type="radio" name="t6" value="1"> <code>@st.cache_resource</code> on <code>get_graph()</code>; thread id line on its own, after <code>graph = get_graph()</code>.</label></li>
+            <li><label><input type="radio" name="t6" value="2"> <code>@st.cache_resource</code> on <code>get_graph()</code>; thread id line inside the <code>not in</code> guard.</label></li>
+            <li><label><input type="radio" name="t6" value="3"> <code>@st.cache_resource</code> on <code>get_graph()</code>, which also makes the thread id once and returns it.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 2, "explain": "The cached function builds the graph and its &lt;code&gt;InMemorySaver&lt;/code&gt; once per server, so every rerun finds the saved conversations, and the guard makes this tab's thread id once in session state, which each tab keeps for itself. A cached resource is shared by every tab, so a thread id made there would give two tabs one conversation."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t7" data-title="Contributing to LangChain" data-q="You found a bug in langchain-core, and its fix is more than a typo. Each plan below starts by reproducing the bug and ends with &lt;code&gt;make format&lt;/code&gt;, &lt;code&gt;make lint&lt;/code&gt;, &lt;code&gt;make test&lt;/code&gt; and the pull request. Which plan follows LangChain&#x27;s contributing guide?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t7" value="0"> Issue approved first; personal fork; baseline <code>make test</code>; failing test, then the smallest fix.</label></li>
+            <li><label><input type="radio" name="t7" value="1"> No issue; personal fork; baseline <code>make test</code>; failing test, then the smallest fix.</label></li>
+            <li><label><input type="radio" name="t7" value="2"> Issue approved first; fork on an organisation account; baseline <code>make test</code>; failing test, then the smallest fix.</label></li>
+            <li><label><input type="radio" name="t7" value="3"> Issue approved first; personal fork; the fix first, then a passing test.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 0, "explain": "A change bigger than a typo needs a linked issue a maintainer has approved before the pull request, and a fork on your personal account lets maintainers edit your branch. The baseline &lt;code&gt;make test&lt;/code&gt; and a test that fails because of the bug, written before the fix, show the bug is real and that the smallest fix makes the test pass."}</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Nine retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>Does Nova Lite remember the earlier messages of a conversation? Where does a chatbot's memory live?</summary><p>No. Its API is stateless, so every call carries the prior turns. The memory lives in the program, which keeps the conversation in a checkpointer and sends the chosen messages back each turn.</p></details>
+        <details class="check"><summary>The follow-up "and what if I paid with store credit?" gave a good question on thread <code>t1</code> and a poor one on <code>t2</code>. Why?</summary><p><code>t1</code> held the refund question, so the clean step wrote a standalone question about when the refund appears. <code>t2</code> was a new, empty thread, so the step guessed and the refund was lost.</p></details>
+        <details class="check"><summary>What do state, node, checkpointer and thread mean in the chatbot's graph?</summary><p>The state is the conversation's messages plus a few keys such as <code>question</code> and <code>sources</code>. A node is a function that takes the state and returns the keys it changes, here <code>answer</code>. The checkpointer saves the state after each step, and a thread is one conversation, named by the <code>thread_id</code> in the config.</p></details>
+        <details class="check"><summary>What happens if you call the compiled graph without a config, and what if the thread id has a typo?</summary><p>Without a config it raises <code>ValueError</code>: the checkpointer requires a <code>thread_id</code>. A typo such as <code>"T1"</code> raises nothing; it silently starts a new, empty conversation.</p></details>
+        <details class="check"><summary>Under buffer memory the clean step read 53 tokens at turn 1 and grew about 38 a turn. Roughly what does turn 20 read, and what does a four-message window read?</summary><p>About 53 + 19 × 38 = 775 tokens under the buffer. The window levels off at about 127 from turn 4, because it always sends the same number of messages.</p></details>
+        <details class="check"><summary>Six messages, q1 a1 q2 a2 q3 a3, are trimmed with <code>max_tokens=3, token_counter=len, start_on="human"</code>. What comes back, and what is left in the checkpoint?</summary><p><code>['q3', 'a3']</code>: the last three start with <code>a2</code>, which <code>start_on</code> drops. The checkpoint still holds all six, because trimming happens on read.</p></details>
+        <details class="check"><summary>Why does the <code>summarise</code> node return <code>RemoveMessage</code> items instead of a shorter list, and what does summary mode cost?</summary><p>The messages reducer appends and updates by id, so a shorter list deletes nothing; a <code>RemoveMessage</code> per id does. Summary mode costs one more Nova Lite call on each turn that folds, and the summary can drop details for good.</p></details>
+        <details class="check"><summary>An <code>app.py</code> builds the graph at the top of the script without <code>@st.cache_resource</code>. What does the user see, and why?</summary><p>The page forgets every turn. The script reruns on every message, so each rerun builds a new graph with a new, empty <code>InMemorySaver</code>. Cached once per server, the graph and its checkpointer survive reruns, and the thread id in session state picks the tab's conversation.</p></details>
+        <details class="check"><summary>You found a typo in LangChain's documentation and want to propose a new feature. What does each need before the pull request?</summary><p>The typo needs nothing: small fixes can go straight to a pull request without an issue. The feature needs a linked issue and maintainer approval first, and the pull request comes from a fork on your personal account.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.aws.amazon.com/nova/latest/userguide/invoke.html" target="_blank" rel="noopener">Amazon Nova: Invoking Amazon Nova understanding models</a>: stateless turns, the user-first rule and prefill.</li>
+          <li id="src-2"><a href="https://docs.langchain.com/oss/python/langchain/short-term-memory" target="_blank" rel="noopener">LangChain: Short-term memory</a>: what short-term memory is, why a long history hurts, and the strategies.</li>
+          <li id="src-3"><a href="https://docs.langchain.com/oss/python/concepts/memory" target="_blank" rel="noopener">LangChain: Memory overview</a>: short-term memory as thread-scoped state, against long-term memory.</li>
+          <li id="src-4"><a href="https://docs.langchain.com/oss/python/langgraph/graph-api" target="_blank" rel="noopener">LangGraph: Graph API overview</a>: state, nodes, START, compile and MessagesState with its reducer.</li>
+          <li id="src-5"><a href="https://docs.langchain.com/oss/python/langgraph/checkpointers" target="_blank" rel="noopener">LangGraph: Checkpointers</a>: checkpoints, thread_id, get_state and update_state.</li>
+          <li id="src-6"><a href="https://docs.langchain.com/oss/python/langgraph/add-memory" target="_blank" rel="noopener">LangGraph: Memory (add memory)</a>: a checkpointer and a thread id, trimming on read, summary plus RemoveMessage.</li>
+          <li id="src-7"><a href="https://docs.langchain.com/oss/python/langgraph/use-graph-api" target="_blank" rel="noopener">LangGraph: Use the graph API</a>: printing a graph's shape with draw_mermaid.</li>
+          <li id="src-8"><a href="https://docs.langchain.com/oss/python/langgraph/persistence" target="_blank" rel="noopener">LangGraph: Persistence</a>: InMemorySaver keeps checkpoints in RAM only.</li>
+          <li id="src-9"><a href="https://reference.langchain.com/python/langchain-core/chat_history/InMemoryChatMessageHistory" target="_blank" rel="noopener">LangChain reference: InMemoryChatMessageHistory</a>: the old chat history class and its deprecation notice.</li>
+          <li id="src-10"><a href="https://reference.langchain.com/python/langchain-core/messages/utils/get_buffer_string" target="_blank" rel="noopener">LangChain reference: get_buffer_string</a>: messages joined into one string with speaker prefixes.</li>
+          <li id="src-11"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html" target="_blank" rel="noopener">Amazon Bedrock: Nova Lite model card</a>: the 300K-token context window.</li>
+          <li id="src-12"><a href="https://reference.langchain.com/python/langchain-classic/memory/buffer/ConversationBufferMemory" target="_blank" rel="noopener">LangChain reference: ConversationBufferMemory</a>: the old buffer class, deprecated in langchain-classic.</li>
+          <li id="src-13"><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1" target="_blank" rel="noopener">LangChain v1 migration guide</a>: legacy chains such as ConversationChain moved to langchain-classic.</li>
+          <li id="src-14"><a href="https://reference.langchain.com/python/langchain-core/messages/utils/trim_messages" target="_blank" rel="noopener">LangChain reference: trim_messages</a>: max_tokens, token_counter, strategy and start_on.</li>
+          <li id="src-15"><a href="https://reference.langchain.com/python/langchain-classic/memory/buffer_window/ConversationBufferWindowMemory" target="_blank" rel="noopener">LangChain reference: ConversationBufferWindowMemory</a>: the old window class and its k in turns.</li>
+          <li id="src-16"><a href="https://reference.langchain.com/python/langchain-core/messages/modifier/RemoveMessage" target="_blank" rel="noopener">LangChain reference: RemoveMessage</a>: the marker that deletes a message by id.</li>
+          <li id="src-17"><a href="https://reference.langchain.com/python/langchain-classic/memory/summary/ConversationSummaryMemory" target="_blank" rel="noopener">LangChain reference: ConversationSummaryMemory</a>: the old summary class, deprecated in langchain-classic.</li>
+          <li id="src-18"><a href="https://docs.streamlit.io/get-started/fundamentals/summary" target="_blank" rel="noopener">Streamlit: App model summary</a>: scripts that rerun on every interaction.</li>
+          <li id="src-19"><a href="https://docs.streamlit.io/develop/api-reference/chat/st.chat_message" target="_blank" rel="noopener">Streamlit: st.chat_message</a>: message bubbles and the preset names.</li>
+          <li id="src-20"><a href="https://docs.streamlit.io/develop/api-reference/chat/st.chat_input" target="_blank" rel="noopener">Streamlit: st.chat_input</a>: the chat box and what it returns on each rerun.</li>
+          <li id="src-21"><a href="https://docs.streamlit.io/develop/api-reference/status/st.spinner" target="_blank" rel="noopener">Streamlit: st.spinner</a>: a spinner while a block runs.</li>
+          <li id="src-22"><a href="https://docs.streamlit.io/develop/api-reference/text/st.caption" target="_blank" rel="noopener">Streamlit: st.caption</a>: small text under an answer.</li>
+          <li id="src-23"><a href="https://docs.streamlit.io/develop/api-reference/status/st.info" target="_blank" rel="noopener">Streamlit: st.info</a>: an informational box, used for the summary.</li>
+          <li id="src-24"><a href="https://docs.streamlit.io/develop/api-reference/caching-and-state/st.cache_resource" target="_blank" rel="noopener">Streamlit: st.cache_resource</a>: one shared resource for every session.</li>
+          <li id="src-25"><a href="https://docs.streamlit.io/develop/concepts/architecture/session-state" target="_blank" rel="noopener">Streamlit: Session State</a>: one session per tab and when its values are lost.</li>
+          <li id="src-26"><a href="https://docs.streamlit.io/develop/tutorials/chat-and-llm-apps/build-conversational-apps" target="_blank" rel="noopener">Streamlit: Build a basic LLM chat app</a>: Streamlit's own chat page pattern.</li>
+          <li id="src-27"><a href="https://pypi.org/pypi/streamlit/json" target="_blank" rel="noopener">PyPI: streamlit</a>: the 1.68.0 release and the Python versions it needs.</li>
+          <li id="src-28"><a href="https://docs.streamlit.io/develop/concepts/architecture/run-your-app" target="_blank" rel="noopener">Streamlit: Run your Streamlit app</a>: streamlit run and the local server.</li>
+          <li id="src-29"><a href="https://docs.streamlit.io/develop/api-reference/app-testing/st.testing.v1.apptest" target="_blank" rel="noopener">Streamlit: st.testing.v1.AppTest</a>: testing a page without a browser, and its default timeout.</li>
+          <li id="src-30"><a href="https://docs.langchain.com/oss/python/contributing/overview" target="_blank" rel="noopener">LangChain: Contributing overview</a>: ways to contribute and when approval is needed.</li>
+          <li id="src-31"><a href="https://docs.langchain.com/oss/python/contributing/code" target="_blank" rel="noopener">LangChain: Contributing code</a>: the first pull request from fork to template.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 10 Day 4</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 4 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Explain why a chat model needs the program to send the conversation back, and keep each conversation in a LangGraph checkpointer under its own thread id</li>
+      <li>Compare keeping every message, trimming to the last few and summarising the older turns, by what each sends, costs per turn and forgets</li>
+      <li>Build a Streamlit chat page with one cached graph and one thread id per tab, run it on your machine and test it with AppTest</li>
+      <li>Describe how a fix reaches LangChain, from a fork and a failing test to a pull request</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 5 — Agentic AI concepts & LangGraph fundamentals →", href: "day-5-agentic-ai-and-langgraph-fundamentals.html" };
+window.DIAGRAM = {
+  title: "Day 4 · a chatbot that remembers, on a web page",
+  width: 500, height: 560,
+  nodes: [
+    { id:"call", step:0, kind:"example", x:14, y:14, w:472, h:50, label:"EVERY CALL STANDS ALONE\n  the program sends the turns back", detail:"Nova's API is stateless. Without the earlier turn, \"and what if I paid with store credit?\" loses the refund." },
+    { id:"graph", step:1, x:100, y:92, w:300, h:56, label:"StateGraph(ChatState)\n  START → answer\n  InMemorySaver", detail:"The answer node wraps Wednesday's unchanged chain, writes the log line and returns question, sources and one AIMessage." },
+    { id:"thread", step:1, x:100, y:168, w:300, h:44, label:"chat_turn: mask, then invoke\n  one thread_id per conversation", detail:"The config's thread_id picks the conversation; get_state reads it back. No config raises ValueError." },
+    { id:"buffer", step:2, x:14, y:244, w:150, h:56, label:"Buffer\n  every message\n  +38 tokens a turn", detail:"recall returns every earlier message; get_buffer_string turns them into Human and AI lines for the clean step." },
+    { id:"window", step:3, x:175, y:244, w:150, h:56, label:"Window\n  trim_messages\n  last 4, on read", detail:"max_tokens=4 with token_counter=len counts messages; start_on=\"human\" drops a leading reply; the checkpoint keeps all." },
+    { id:"summary", step:4, x:336, y:244, w:150, h:56, label:"Summary\n  summary key\n  RemoveMessage", detail:"Past six messages, one Nova Lite call folds all but the last two into summary; RemoveMessage deletes them by id." },
+    { id:"page", step:5, x:100, y:340, w:300, h:56, label:"Streamlit page\n  cache_resource: one graph\n  session_state: one thread id per tab", detail:"The script reruns on every message, calls the same chat_turn as the terminal and redraws the conversation from get_state; AppTest drives it without a browser." },
+    { id:"oss", step:6, x:100, y:424, w:300, h:44, label:"Contributing to LangChain\n  fork · failing test · pull request", detail:"Small fixes go straight to a pull request; larger work needs a linked, approved issue first." },
+    { id:"check", step:7, x:14, y:500, w:472, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"call", to:"graph", label:"keep the turns" },
+    { id:"e2", step:1, from:"thread", to:"graph", label:"invoke" },
+    { id:"e3", step:2, from:"graph", to:"buffer", label:"all" },
+    { id:"e4", step:3, from:"graph", to:"window", label:"last 4" },
+    { id:"e5", step:4, from:"graph", to:"summary", label:"fold" },
+    { id:"e6", step:5, from:"window", to:"page", label:"MEMORY_MODE" },
+    { id:"e7", step:6, from:"page", to:"oss", dir:"-" },
+    { id:"e8", step:7, from:"oss", to:"check", dir:"-" }
+  ],
+  captions: [
+    "The model keeps nothing between calls, so a follow-up only makes sense if the program sends the earlier turns back. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "A small graph wraps the unchanged chain: one answer node, an in-memory checkpointer, one thread per conversation.",
+    "Buffer memory sends every earlier message to the clean step as text, so each turn costs more.",
+    "Window memory trims to the last four messages on read: a flat cost, and the start of the chat out of view.",
+    "Summary memory folds the older turns into a summary key and deletes them with RemoveMessage, for one more call.",
+    "A Streamlit page reruns on every message, shares one cached graph and keeps one thread id per tab.",
+    "A fix reaches LangChain through a personal fork, a failing test, the project's checks and a pull request.",
+    "You can now explain where a chatbot's memory lives, choose buffer, window or summary, and serve the graph as a chat page."
+  ]
+};
+window.QUIZ = {
+  id: "w10-d3",
+  title: "Check your understanding",
+  questions: [
+    { type: "tf", stem: "Nova Lite keeps the earlier turns of a conversation on the server, so the program only has to send the new message.", answer: false,
+      explain: "Nova's API is stateless: every request carries the prior turns. The memory lives in the program, here in a LangGraph checkpointer, which keeps each thread's messages." },
+    { type: "scq", stem: "A thread holds six messages, q1 a1 q2 a2 q3 a3. What does trim_messages(msgs, max_tokens=4, token_counter=len, start_on=\"human\") return, and how many messages stay in the checkpoint?",
+      options: ["['q1', 'a1', 'q2', 'a2'], and four stay", "['q2', 'a2', 'q3', 'a3'], and all six stay", "['q2', 'a2', 'q3', 'a3'], and four stay", "['a2', 'q3', 'a3'], and all six stay"], answer: 1,
+      explain: "token_counter=len counts messages, and the default strategy keeps the last ones. Trimming happens on read, so the checkpoint still holds all six." },
+    { type: "mcq", stem: "Which of these does the answer node write into the checkpointed state? Select all that apply.",
+      options: ["The clean question", "The list of cited source ids", "One AIMessage with the answer's text", "The CitedAnswer object itself"], answer: [0, 1, 2],
+      explain: "The node returns question, sources and one AIMessage. The state keeps plain strings and lists only: a Pydantic object in saved state prints a deserializing warning on every read." },
+    { type: "match", stem: "Match each name to what it does in the chatbot.",
+      pairs: [
+        { l: "InMemorySaver", r: "keeps every thread's state in RAM until the process stops" },
+        { l: "RemoveMessage", r: "deletes one saved message, named by its id" },
+        { l: "st.cache_resource", r: "builds one graph per server, shared by every tab" },
+        { l: "st.session_state", r: "keeps one thread id per browser tab" }
+      ],
+      explain: "The checkpointer holds the conversations, RemoveMessage lets the summarise node delete folded messages, and the page keeps the graph in the resource cache and the thread id in session state." },
+    { type: "scq", stem: "In summary mode, a node returns {\"messages\": state[\"messages\"][-2:]} hoping to keep only the last two messages. What happens?",
+      options: ["The state now holds only those two messages", "Nothing is deleted, because the reducer appends and updates messages by id", "LangGraph raises an error for a shorter list", "Every message is deleted"], answer: 1,
+      explain: "The add-messages reducer appends new messages and updates existing ones by id, so returning fewer messages deletes nothing. The summarise node returns a RemoveMessage per folded id instead." },
+    { type: "open", stem: "In two or three sentences: why is the chatbot's graph built inside a function decorated with @st.cache_resource, while the thread id lives in st.session_state?",
+      hint: "What happens to ordinary variables on a rerun, and what should two browser tabs share?",
+      model: "The script reruns on every message, so a graph built at the top would come with a new, empty checkpointer each time and the page would forget every turn. The cached graph is built once and shared by every tab, with one checkpointer. Each tab keeps its own thread id in session state, so each tab is its own conversation." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

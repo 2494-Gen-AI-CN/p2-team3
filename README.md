@@ -68,9 +68,9 @@ flowchart TD
 
 ## Data Sources
 
-All data is committed and small (29 docs, 89 chunks, a 20 KB SQLite file).
+All data is committed and small (30 docs, 95 chunks, a 20 KB SQLite file).
 
-- **Curriculum docs (`data/docs/week-*.md`, `project-*.md`, `mini-sprint.md`, `exit-criteria.md`, `interview-practice.md`; 17 docs, `doc_type: curriculum`):** written by us from the public pages of `https://2494-gen-ai-cn.github.io/training/` (schedule, project specs, exit criteria, interview guide). Each doc keeps its source URL.
+- **Curriculum docs (`data/docs/week-*.md`, `project-*.md`, `mini-sprint.md`, `exit-criteria.md`, `interview-practice.md`, `course-links.md`; 18 docs, `doc_type: curriculum`):** written by us from the public pages of `https://2494-gen-ai-cn.github.io/training/` (schedule, project specs, exit criteria, interview guide, course links such as RevOps for timesheets). Each doc keeps its source URL.
 - **Cohort policy docs (`data/docs/policy-*.md`; 12 docs, `doc_type: policy`):** synthetic, written by Team 3. They cover extensions, QC retakes, attendance and excused absences, mentoring, Bedrock budget, academic integrity, team Git rules, graduation, escalation, accommodations, privacy, and the checkpoint calendar. Clauses are numbered (e.g. `POL-EXT §3`) so drafts and reviews can cite them.
 - **Records (`data/cohort.db`, rebuilt by `python data/build_db.py`):** 12 fictional learners and 9 checkpoints. No real person's name, email address, phone number or account detail is stored anywhere in this repository.
 
@@ -80,7 +80,13 @@ Every doc has front matter with `id`, `title`, `doc_type`, `category`, `week` an
 
 - **Ingest (`src/ingest.py`):** splits each doc at its `##` headings, then at 900 characters (120 overlap) when a section is long. The title and section travel inside each chunk. Chunks are embedded with Titan v2 and upserted into the Chroma collection `cohort_ops_docs` with ids `<doc_id>::chunk-<n>`. A second run embeds nothing: unchanged chunks are skipped by content hash, changed ones are upserted, and deleted ones are removed.
 - **Retriever (`src/retrieval.py`):** MMR, `k=4` out of `fetch_k=12`. The weekly docs share a lot of vocabulary, so plain similarity search tends to return near-duplicate chunks; MMR keeps the best match and then prefers chunks that add something new. Four chunks cover a whole policy's clauses plus one neighbour while keeping each Nova Lite call cheap.
-- **Metadata use:** `doc_type="policy"` filters retrieval on the ops route, and `doc_id · doc_type · week` is shown beside every answer on the page.
+- **Metadata use:** `doc_type="policy"` filters retrieval on the ops route, and `doc_id · doc_type · week` is shown beside every answer on the page. Sources with a public page (the curriculum docs) link to it; the synthetic policies have none, so they stay plain text.
+
+## Notes Page
+
+The **Notes** page is a mirror of the public notes site, `https://2494-gen-ai-cn.github.io/training/`, stored in `notes/site`. Run `python data/fetch_notes.py` to refresh it. Highlight text, type a question, and the answer appears in the sidebar.
+
+Answers come only from the page being read. Anything else gets "I do not know". These questions do not go through the graph: they are one model call, with the same PII masking and request log (`route: notes_qa`).
 
 ## Models, Region & Cost
 
@@ -173,7 +179,11 @@ Expected values were written in [scenarios.md](./scenarios.md) before running. T
 ## Repository Layout
 
 ```text
-app.py                    Streamlit page (R-13)
+app.py                    Streamlit entry point: Home and Notes in the top right (R-13)
+views/home.py             Home: the Cohort Operations Desk
+views/notes.py            Notes: the course notes, with questions about highlighted text
+notes/                    the notes frame (index.html) and the mirrored site (site/)
+assets/loading.svg        animated logo shown while a request runs
 src/config.py             model ids, paths, limits, policy numbers
 src/ingest.py             R-01 idempotent ingest
 src/retrieval.py          R-02 retriever, R-03 grounded answer + citation check
@@ -182,11 +192,14 @@ src/roles.py              R-07 the three roles' prompts
 src/tools.py              R-08 read tools + simulated write tool, R-11 ToolError
 src/rules.py              R-09 code clause checks used by the reviewer
 src/graph.py              R-05/06/09/10/11/12 nodes, edges, interrupt, checkpointer
+src/notes.py              answers a question about a highlight from its notes page
+src/notes_frame.py        declares the notes frame as a Streamlit component
+src/loader.py             the loading animation
 src/pii.py                R-14 masking + JSONL log
 src/scenarios.py          R-15 scenario definitions
 src/run_scenarios.py      R-15/R-16 runner, cost tracking
-tests/test_guards.py      25 offline tests
-data/docs/, data/cohort.db, data/build_db.py
+tests/test_guards.py      35 offline tests
+data/docs/, data/cohort.db, data/build_db.py, data/fetch_notes.py
 scenarios.md, sample_run_output.md, sample_log.jsonl, results/
 ```
 
