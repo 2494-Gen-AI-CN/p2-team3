@@ -14,6 +14,7 @@ import streamlit as st
 from src import config
 from src.graph import build_graph, resume, sqlite_checkpointer, submit
 from src.loader import show_loader
+from src.path_graph import path_dot
 from src.pii import mask_pii
 from src.scenarios import SCENARIOS
 
@@ -118,7 +119,26 @@ st.caption(
 )
 
 
-def render_trace(state: dict):
+@st.dialog("The path this answer took", width="large")
+def show_path(state: dict):
+    paused = bool(state.get("paused"))
+    st.caption("The highlighted boxes and arrows are the steps this request went through."
+               + (" It is waiting for a trainer's decision." if paused else ""))
+    st.graphviz_chart(path_dot(state["visited_nodes"], paused, st.context.theme.type or "light"), width="stretch",
+                      alt="Workflow graph. Path: " + " → ".join(state["visited_nodes"]))
+
+
+# The button that opens the path is drawn as a link, and the graph is scaled to fit the window.
+st.html(
+    """<style>
+    [class*=st-key-path-] button { min-height: 0; padding: 0; }
+    [class*=st-key-path-] button p { font-size: 0.875rem; text-decoration: underline; }
+    [role=dialog] [data-testid=stGraphVizChart] svg { width: 100%; height: auto; max-height: calc(100vh - 260px); }
+    </style>"""
+)
+
+
+def render_trace(state: dict, key: str):
     route = state.get("route") or "—"
     color, label = OUTCOME_STYLE.get(state.get("outcome"), ("gray", "paused for approval" if state.get("paused") else "—"))
     ops = route == "ops_request"
@@ -127,7 +147,10 @@ def render_trace(state: dict):
                 + (f" :gray-badge[checkpoint: {state['target_checkpoint']}]" if ops and state.get("target_checkpoint") else ""))
     path = state.get("visited_nodes", [])
     if path:
-        st.caption("Path: " + " → ".join(f"`{n}`" for n in path))
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            if st.button(":blue[Path:]", key=f"path-{key}", type="tertiary", disabled=busy, help="Show this path on the workflow graph"):
+                show_path(state)
+            st.caption(" → ".join(f"`{n}`" for n in path))
     if state.get("citations") or state.get("unverified_citations"):
         with st.expander("Sources", expanded=True):
             for c in state.get("citations", []):
@@ -171,7 +194,7 @@ for i, turn in enumerate(st.session_state.turns):
             st.markdown(state["interrupt"]["draft_response"])
         else:
             st.markdown(state.get("final_response") or "—")
-        render_trace(state)
+        render_trace(state, str(i))
 
     if state.get("paused") and is_last and busy:
         show_loader("Applying the trainer's decision…")
