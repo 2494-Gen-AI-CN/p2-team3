@@ -67,7 +67,7 @@ def _citations(docs: list[dict], ids: list[str]) -> list[dict]:
     first = {}
     for d in docs:
         first.setdefault(d["doc_id"], d)
-    return [{"doc_id": i, "line": source_line(first[i])} for i in ids if i in first]
+    return [{"doc_id": i, "line": source_line(first[i]), "url": first[i].get("url")} for i in ids if i in first]
 
 
 # --- 1. mask_and_triage -------------------------------------------------------------

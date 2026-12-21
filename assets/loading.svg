@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1280">
+  <style>
+    .ticks path { animation-duration:2s; animation-timing-function:linear; animation-iteration-count:infinite }
+    @keyframes t0 { 0%,2% { opacity:.25 } 8%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t1 { 0%,9% { opacity:.25 } 15%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t2 { 0%,16% { opacity:.25 } 22%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t3 { 0%,23% { opacity:.25 } 29%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t4 { 0%,30% { opacity:.25 } 36%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t5 { 0%,37% { opacity:.25 } 43%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t6 { 0%,44% { opacity:.25 } 50%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t7 { 0%,51% { opacity:.25 } 57%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t8 { 0%,58% { opacity:.25 } 64%,90% { opacity:1 } 100% { opacity:.25 } }
+    @keyframes t9 { 0%,65% { opacity:.25 } 71%,90% { opacity:1 } 100% { opacity:.25 } }
+    @media (prefers-reduced-motion: reduce) { .ticks path { animation:none } }
+  </style>
+  <rect width="1280" height="1280" rx="200" fill="#f36a28"/>
+  <g class="ticks" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round">
+    <path d="M83 519L83 519h.01" style="animation-name:t0"/>
+    <path d="M177 434L188 451" style="animation-name:t1"/>
+    <path d="M280 365L294 411" style="animation-name:t2"/>
+    <path d="M399 310L405 385" style="animation-name:t3"/>
+    <path d="M524 275L519 372" style="animation-name:t4"/>
+    <path d="M654 251L633 374" style="animation-name:t5"/>
+    <path d="M784 245L744 392" style="animation-name:t6"/>
+    <path d="M927 255L850 416" style="animation-name:t7"/>
+    <path d="M1068 289L955 465" style="animation-name:t8"/>
+    <path d="M1197 336L1055 519" style="animation-name:t9"/>
+  </g>
+  <path fill="#fff" fill-rule="evenodd" d="M356 565H655C785 565 848 618 848 710C848 790 786 851 706 851L858 1053H748L604 857H445V1053H356ZM445 638V785H650C725 785 758 763 758 711C758 660 725 638 650 638Z"/>
+</svg>
