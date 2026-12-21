@@ -1,4 +1,4 @@
-# 2494 Cohort Operations Desk (`p2-team3`)
+# RevBot: 2494 Cohort Operations Desk (`p2-team3`)
 
 An AI-assisted business workflow built with **LangChain**, **LangGraph**, **Chroma**, **Streamlit** and **Amazon Bedrock** for Project 2 of the 2494 Gen-AI Python training program.
 

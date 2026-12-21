@@ -1,4 +1,4 @@
-# Project 2 Plan: 2494 Cohort Operations Desk
+# Project 2 Plan: RevBot, the 2494 Cohort Operations Desk
 
 An AI-assisted business workflow built with **LangChain**, **LangGraph**, **Chroma**, **Streamlit**, and **Amazon Bedrock** (Python 3.12) that adapts the public [2494 Gen-AI Python training site](https://2494-gen-ai-cn.github.io/training/index.html) into an in-scope **Cohort Operations Workflow** satisfying requirements **R-01 through R-16** of the [P2 Specification](https://2494-gen-ai-cn.github.io/training/projects/P2-business-workflow.html).
 

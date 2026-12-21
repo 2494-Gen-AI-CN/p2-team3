@@ -1,11 +1,11 @@
-"""The Streamlit app: Home (the Cohort Operations Desk) and Notes (the course notes).
+"""The Streamlit app: Home (RevBot, the 2494 Cohort Operations Desk) and Notes (the course notes).
 
     streamlit run app.py
 """
 
 import streamlit as st
 
-st.set_page_config(page_title="2494 Cohort Operations Desk", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="RevBot | 2494 Cohort Operations Desk", page_icon="🎓", layout="wide")
 
 # The top navigation sits on the left by default, with a fixed gap kept for the Stop button.
 # That button and its running icon are hidden: the pages show their own loader, and Home its own
