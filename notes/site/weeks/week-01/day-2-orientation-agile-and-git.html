@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w01d2">
+<title>W1·D2 — Orientation, Agile &amp; Git fundamentals | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Orientation, Agile &amp; Git fundamentals: how a team turns work into a shared history</h1>
+        <div class="meta">
+          <span><b>Week 1</b> · Day 2</span>
+          <span>Tue Oct 13, 2026</span>
+          <span>Agile for developers, Git &amp; Python fundamentals</span>
+          <span><b>~47 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-10-13 · python 3.15 · git 2.50 · notebook 7.x</span>
+        </div>
+        <p class="summary">This is the first page of the program, so it assumes only some programming in another
+        language, enough to know what a variable, a loop and a function are, and no Python, Git or terminal use. A short
+        on-ramp covers what Python is, how an interpreter differs from a compiler, what a team expects from you, and a
+        check that your shell runs Python 3.15. The rest of the page is about how software teams work: the
+        SDLC, waterfall and Agile, Scrum, story points, and Git as the team's shared workflow, from <code>git init</code> to
+        a pull that meets diverged histories. Afterwards you can name Scrum's events and time-boxes, explain why points are
+        not hours, and talk an interviewer through a branch, a merge and a conflict.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">On-ramp</div>
+        <h2>Python, the job, and a setup you can trust</h2>
+        <p>The aim of this step is a machine that runs the interpreter you think it runs.</p>
+        <h3>What Python is and why teams pick it</h3>
+        <p>Python is an interpreted, interactive, object-oriented language with modules, exceptions, dynamic typing, very
+        high level dynamic data types and classes.<sup class="cite"><a href="#src-1">1</a></sup> Memory is reclaimed by
+        reference counting plus a cyclic garbage collector.<sup class="cite"><a href="#src-2">2</a></sup> Teams choose it
+        for back-end and data work mostly for the standard library, which covers internet protocols and operating-system
+        interfaces among much else,<sup class="cite"><a href="#src-1">1</a></sup> and for readability. "Readability counts" is a line of the
+        Zen of Python that people still quote in code review.<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>The Python you run is CPython, the reference implementation, pinned here at 3.15.<sup class="cite"><a href="#src-2">2</a></sup> Its limit worth naming early is the global interpreter lock,
+        which lets only one thread execute Python bytecode at a time, so CPU-bound threads do not run in
+        parallel.<sup class="cite"><a href="#src-2">2</a></sup> You spot a Python script in another repository by a <code>#!/usr/bin/env python3</code> first line or an <code>if __name__ == "__main__":</code> block at the
+        bottom.</p>
+        <h3>Professionalism: updates people can read</h3>
+        <p>The program opens with Revature's house rules on attendance, communication, written updates and conduct. The Agile principles say business
+        people and developers must work together daily and that the team regularly reflects on how to become more
+        effective,<sup class="cite"><a href="#src-4">4</a></sup> and Scrum rests on transparency, so problems are made
+        visible early instead of reported late.<sup class="cite"><a href="#src-5">5</a></sup> A spoken update leaves no
+        record, so distributed teams pair short meetings with written status notes in a fixed shape (done, doing, blocked).</p>
+        <h3>Which Python does your shell run?</h3>
+        <p><code>python --version</code> prints the version and exits.<sup class="cite"><a href="#src-6">6</a></sup> On
+        Windows the <code>py</code> launcher ships with the python.org installer, and <code>py -0p</code> lists every
+        interpreter it can find with its path.<sup class="cite"><a href="#src-7">7</a></sup> Inside Python,
+        <code>sys.executable</code> is the absolute path of the interpreter actually
+        running.<sup class="cite"><a href="#src-8">8</a></sup></p>
+<pre><code>python --version
+py -0p
+where.exe python
+python -c "import sys; print(sys.executable)"</code></pre>
+        <p>The first line should print a version starting <code>Python 3.15</code>. <code>where.exe python</code> lists every <code>python</code> on
+        PATH in search order, and the shell runs the first. If that path contains <code>WindowsApps</code>, it is the
+        Microsoft Store app execution alias, which opens the Store instead of an interpreter; turn it off under Settings,
+        Apps, Advanced app settings, App execution aliases, or use <code>py</code>.<sup class="cite"><a href="#src-7">7</a></sup>
+        The trade-off is that <code>py</code> exists only on
+        Windows, so instructions shared with macOS or Linux teammates still say <code>python</code> or
+        <code>python3</code>.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <h3>Interpreted, compiled, and the bytecode in between</h3>
+        <p>A compiler translates the whole program ahead of time; an interpreter executes the source as it goes. Python is
+        interpreted in the everyday sense, because <code>python hello.py</code> runs the source with no separate build
+        step.<sup class="cite"><a href="#src-2">2</a></sup> Under the hood CPython compiles the source to bytecode and runs
+        it on a virtual machine, the same shape as the JVM.<sup class="cite"><a href="#src-2">2</a></sup> Bytecode for
+        imported modules is cached in <code>__pycache__</code>, with the interpreter version in the file
+        name.<sup class="cite"><a href="#src-9">9</a></sup></p>
+<pre><code>python hello.py
+python -c "import hello"</code></pre>
+        <p>With a five-line <code>hello.py</code>, both lines print
+        <code>Hello, Toronto</code>. Only the second leaves <code>__pycache__/hello.cpython-315.pyc</code> behind, because
+        the module run directly from the command line is always recompiled and never
+        cached.<sup class="cite"><a href="#src-10">10</a></sup> That folder is why a Python <code>.gitignore</code> lists
+        <code>__pycache__/</code>, and a <code>SyntaxError</code> reported before any line runs is the compile step
+        speaking. The virtual machine costs speed, and CPython 3.11's specializing interpreter was reported to run 10 to 60
+        percent faster than 3.10.<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <h3>The REPL and Jupyter notebooks</h3>
+        <p><code>python</code> with no arguments starts the REPL with its <code>&gt;&gt;&gt;</code> prompt, and
+        <code>exit()</code> leaves it.<sup class="cite"><a href="#src-12">12</a></sup> The last printed value is kept in the
+        name <code>_</code>,<sup class="cite"><a href="#src-13">13</a></sup> and <code>python -i script.py</code> runs a
+        script and leaves the REPL open with its names defined.<sup class="cite"><a href="#src-6">6</a></sup></p>
+<pre><code>python -i hello.py
+greet("Ada")
+_ + "!"
+exit()</code></pre>
+        <p>The script prints <code>Hello, Toronto</code> and the prompt appears. The next line echoes
+        <code>'Hello, Ada'</code>, and the one after echoes <code>'Hello, Ada!'</code> because <code>_</code> held the
+        previous value. A common slip is typing <code>git status</code> at <code>&gt;&gt;&gt;</code>: that prompt means
+        Python, not the shell, is listening, so the line is read as Python and rejected with a
+        <code>SyntaxError</code>.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <p>A Jupyter notebook sends each code cell to a running kernel that holds its state, a REPL that remembers every
+        cell you ran.<sup class="cite"><a href="#src-14">14</a></sup> That state follows execution order,
+        shown by the <code>In [3]:</code> counters, rather than page order, which is why "Restart and Run All" sometimes
+        gives a different answer.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <h3>Where Python sits in a full stack</h3>
+        <p>A web application has a browser front end, a server back end and a database. python.org lists web development
+        and scientific and numeric work among Python's main uses,<sup class="cite"><a href="#src-16">16</a></sup> and
+        here it sits in the back end and the data layer.</p>
+        <p>The layers talk HTTP, a stateless protocol in which a client sends a request and a server
+        returns a response.<sup class="cite"><a href="#src-17">17</a></sup> The standard library's
+        <code>python -m http.server</code> shows a back end answering, but it is not recommended for production
+        because it implements only basic security checks.<sup class="cite"><a href="#src-18">18</a></sup> A full-stack
+        repository usually shows <code>frontend/</code> and <code>backend/</code> folders beside a
+        <code>docker-compose.yml</code>.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>CPython compiles source to bytecode and runs it on a virtual machine.</li>
+          <li>The global interpreter lock stops CPU-bound threads running in parallel.</li>
+          <li>In a full stack, Python sits in the back end and the data layer.</li>
+        </ul></div>
+<div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Python is an interpreted, dynamically typed, garbage-collected language. Teams pick it for back-end and data
+          work because of the standard library and how easily the code reads. CPython's main limit is the global
+          interpreter lock, which stops CPU-bound threads running in parallel.</p>
+          <p>It's both, really. CPython compiles my source to bytecode and runs it on a virtual machine, and it caches the
+          bytecode of imported modules in pycache, which is why that folder goes in the gitignore.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Team practice</div>
+        <h2>The software development life cycle, waterfall and Agile</h2>
+        <p>The rest of the day is about how software teams work. The phases underneath every method stay the same,
+        so the vocabulary starts there.</p>
+        <h3>The phases every project passes through</h3>
+        <p>The software development life cycle, or SDLC, is the sequence of phases every piece of software passes through
+        regardless of method: requirements and planning, design, implementation, testing, deployment and maintenance. Where
+        methods differ is how often they go round. Waterfall runs the phases once, in order. Agile methods repeat all of
+        them in short cycles, and Scrum, founded on empiricism (transparency, inspection and adaptation), runs every phase
+        inside every Sprint.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>The Scrum Guide says all the work needed to
+        reach the Product Goal, including Sprint Planning, the Daily Scrums, the Sprint Review and the Retrospective,
+        happens within Sprints.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>That answers a common interview question: where does testing happen in Scrum? Inside the Sprint. Each Increment
+        is additive to all prior Increments and thoroughly verified, so a team cannot push testing into a later
+        phase.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>The limit is that the Guide calls Scrum "purposefully
+        incomplete": it does not tell you how to design or how to deploy, and each team fills those gaps with its own
+        practices.<sup class="cite"><a href="#src-5">5</a></sup> On a real team you see the phases as columns on a board
+        (To Do, In Progress, Review, Done), and you see testing and deployment as a pipeline file that builds and tests the
+        code on every push.</p>
+        <h3>Waterfall: every phase once, in order</h3>
+        <p>Waterfall is the sequential model. Each phase is completed and signed off before the next begins, requirements
+        are frozen early, and working software appears only at the end. Its appeal is predictability: a fixed scope, a
+        fixed plan and a document trail for every decision. Its cost is the feedback loop. A wrong assumption written into
+        the requirements in month one is discovered in testing, months later, when every phase built on it has to be
+        reopened.</p>
+        <p>The shorter the cycle between building something and a customer seeing it, the cheaper a wrong assumption is to
+        fix. Most of what Agile methods do follows from that idea.</p>
+        <p>It also tells you when a waterfall-like plan can still
+        be the honest choice: when the requirements are genuinely fixed and well understood, and changing them later would
+        be expensive for reasons outside the software. You recognise the two styles on sight: a Gantt chart with phases in
+        sequence is waterfall, and a Sprint board with a burndown chart is Agile.</p>
+        <div class="ix-predict" data-q="A waterfall project and a Scrum team start on the same day. When does each first hand over working software a customer can try?" data-a="Waterfall: only at the end, after deployment is reached. Scrum: at the end of the first Sprint, one month or less later, because every Sprint produces a verified Increment."></div>
+        <h3>Agile: the Manifesto and short cycles</h3>
+        <p>The Manifesto for Agile Software Development was written in 2001 and has four value statements. It values
+        individuals and interactions over processes and tools, working software over comprehensive documentation, customer
+        collaboration over contract negotiation, and responding to change over following a plan.<sup class="cite"><a href="#src-19">19</a></sup>
+        The sentence after the four values matters in interviews: there is value in the items on the right, and the
+        signatories value the items on the left more. Agile does not mean "no documentation" or "no plan".<sup class="cite"><a href="#src-19">19</a></sup></p>
+        <p>The twelve principles behind the Manifesto turn the values into practice.</p>
+        <ul>
+          <li>Teams deliver working software
+        frequently, "from a couple of weeks to a couple of months", with a preference for the shorter timescale</li>
+          <li>they
+        welcome changing requirements, even late in development</li>
+          <li>working software is the primary measure of progress</li>
+          <li>continuous attention to technical excellence and good design enhances agility.<sup class="cite"><a href="#src-4">4</a></sup></li>
+        </ul>
+        <p>Scrum is one way to live by these. The Scrum Guide defines it as a lightweight framework founded on empiricism and
+        lean thinking, and never claims to be the definition of Agile.<sup class="cite"><a href="#src-5">5</a></sup> If an
+        interviewer says "Agile" and means "Scrum", answer the question, then note the difference in a sentence.</p>
+        <h3>The Definition of Done</h3>
+        <p>A phase list needs an exit test. In Scrum it is the Definition of Done, a formal description of the state of the
+        Increment when it meets the quality measures required for the product.<sup class="cite"><a href="#src-5">5</a></sup>
+        It is the checklist that decides whether an item has really passed through every phase. A Definition of Done for a
+        small team repository might read:</p>
+        <ul>
+          <li>the change is merged into <code>main</code> and pushed to the shared remote</li>
+          <li>no conflict markers are left in any file</li>
+          <li>every commit message has a summary line a teammate can read</li>
+          <li>the README says how to run the code</li>
+        </ul>
+        <p>Without one, "done" means whatever the person reporting it wanted it to mean, and the Sprint Review turns into an
+        argument. With one, an item that is coded but untested is visibly not done.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Waterfall runs the phases once; Scrum repeats every phase inside each Sprint.</li>
+          <li>The Manifesto still values the items on the right, just less than the left.</li>
+          <li>A Definition of Done is the exit test for whether an item is really done.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The SDLC phases are requirements, design, implementation, testing, deployment and maintenance. Waterfall runs
+          them once, in sequence, with a sign-off between each, so working software arrives at the end. Scrum runs all of
+          them inside every Sprint, so a customer sees working software every few weeks.</p>
+          <p>Two values from the Agile Manifesto are working software over comprehensive documentation and responding to
+          change over following a plan. The Manifesto still values documentation and plans; it just values the left-hand
+          items more.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Team practice</div>
+        <h2>Scrum: three accountabilities, five events, three artifacts</h2>
+        <p>Scrum is the framework you are most likely to meet on your first team, and the 2020 Scrum Guide is short enough
+        to read in one sitting. Interviewers ask about it in numbers, so learn the numbers: three accountabilities, five
+        events, three artifacts.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <h3>Who is on a Scrum Team</h3>
+        <p>A Scrum Team has three accountabilities: the Product Owner, the Scrum Master and the
+        Developers.<sup class="cite"><a href="#src-5">5</a></sup> The Product Owner owns the Product Backlog and decides its
+        order. The Developers are the people who build the Increment, and they are the ones accountable for sizing the
+        work. Only the Product Owner can cancel a Sprint.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>As a graduate hire
+        you will be one of the Developers, which means the estimates, the daily plan and the quality of the Increment are
+        partly yours from your first week.</p>
+        <p>The Guide also sets a size limit with a reason attached. A Scrum Team is typically 10 or fewer people, small
+        enough to stay nimble, because smaller teams communicate better and are more productive. A larger group is expected
+        to reorganise into several cohesive Scrum Teams focused on the same product.<sup class="cite"><a href="#src-5">5</a></sup>
+        Every extra person adds conversations the team has to keep up with, and a fifteen-minute Daily Scrum with fifteen
+        people in it stops being a planning meeting.</p>
+        <h3>The five events and their time-boxes</h3>
+        <p>The five events are the Sprint, Sprint Planning, the Daily Scrum, the Sprint Review and the Sprint
+        Retrospective. The Sprint is the container for the other four. It has a fixed length of one month or less, and a new
+        Sprint starts immediately after the previous one ends.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>Sprint Planning addresses three topics: why this Sprint is valuable, what can be done in it, and how the chosen
+        work will get done.<sup class="cite"><a href="#src-5">5</a></sup> The answer to the first question is the Sprint
+        Goal, the single objective that tells everyone why the Sprint matters even if some items slip.</p>
+        <p>The Daily Scrum is
+        time-boxed to 15 minutes, and the Developers choose its structure and techniques.<sup class="cite"><a href="#src-5">5</a></sup>
+        The familiar stand-up questions ("What did I do yesterday, what will I do today, any blockers?") are one common
+        structure, not a rule from the Guide.</p>
+        <p>For a one-month Sprint:</p>
+        <ul>
+          <li>Sprint Planning is capped at eight hours</li>
+          <li>the Sprint Review at four hours</li>
+          <li>the Retrospective at three hours, with shorter caps for shorter
+        Sprints.<sup class="cite"><a href="#src-5">5</a></sup></li>
+        </ul>
+        <div class="ix-predict" data-q="A team runs two-week Sprints and its Sprint Planning regularly takes six hours. Is that inside the Scrum Guide's time-box?" data-a="It is under the eight-hour cap, but that cap is for a one-month Sprint and shorter Sprints get shorter caps. Six hours for a two-week Sprint is worth raising at the Retrospective."></div>
+        <h3>Sprint Review versus Sprint Retrospective</h3>
+        <p>These two are the follow-up question people stumble on, because both happen at the end of the Sprint. The Sprint
+        Review inspects the outcome of the Sprint with stakeholders and decides what to adapt next; it is about the product.
+        The Sprint Retrospective plans ways to increase the quality and effectiveness of the team itself; it is about how
+        the team worked.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>A retrospective board with Start, Stop and Continue
+        columns is the version you will see most often. The Retrospective is also where the Agile principle about reflecting
+        at regular intervals and tuning behaviour becomes a calendar entry.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <h3>The three artifacts and their commitments</h3>
+        <p>The three artifacts are the Product Backlog, the Sprint Backlog and the Increment, and each carries a commitment
+        that gives it a purpose:</p>
+        <ul>
+          <li>the Product Backlog has the Product Goal</li>
+          <li>the Sprint Backlog has the Sprint Goal</li>
+          <li>the
+        Increment has the Definition of Done.<sup class="cite"><a href="#src-5">5</a></sup></li>
+        </ul>
+        <p>The Sprint Backlog is the Sprint
+        Goal, the Product Backlog items selected for the Sprint, and a plan for delivering
+        them.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>Take a single backlog item such as "set up the team's shared
+        repository".</p>
+        <ol>
+          <li>It is pulled into the Sprint Backlog at Sprint Planning</li>
+          <li>someone opens a feature branch for it</li>
+          <li>its
+        commits land on that branch</li>
+          <li>it is merged once it meets the Definition of Done</li>
+          <li>the merged result is part of
+        the Increment shown at the Sprint Review.</li>
+        </ol>
+        <p>Burndown charts, story points and velocity are common additions, and the
+        Guide defines none of them.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The Product Owner owns and orders the Product Backlog; the Developers size the work.</li>
+          <li>The Sprint Review is about the product; the Retrospective is about the team.</li>
+          <li>Burndown charts, story points and velocity are common additions that the Guide does not define.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Scrum has five events. The Sprint is the container, one month or less. Inside it there's Sprint Planning,
+          where the team agrees the Sprint Goal and the work, a fifteen-minute Daily Scrum for the Developers, a Sprint
+          Review with stakeholders, and a Retrospective for the team.</p>
+          <p>The Review is about the product: we show stakeholders what we built and decide what to change next. The
+          Retrospective is about us: how we worked, and one or two things we'll do differently in the next Sprint.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Team practice</div>
+        <h2>Story points: sizing work by comparison</h2>
+        <h3>What a story point measures</h3>
+        <p>The Scrum Guide says the Developers who will do the work are responsible for sizing Product Backlog
+        items.<sup class="cite"><a href="#src-5">5</a></sup> It does not say how. Story points, planning poker and velocity
+        appear nowhere in the Guide; they are practices that teams layer on top of it.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>A story point is a relative size: the team gives each item a number by comparing it with items it has already
+        sized, usually on a Fibonacci-like scale of 1, 2, 3, 5, 8 and 13. The widening gaps are deliberate. Nobody can tell
+        a 7 from an 8 in advance, so the scale does not ask.</p>
+        <p>Relative sizing works because people are poor at saying "this will take eleven hours" and fairly good at saying
+        "this is about twice the size of that". A point folds effort, complexity and uncertainty into one number. The limit
+        follows from the same fact: the Guide gives no estimation unit, so points are a team convention. One team's 5 is not
+        another team's 5, and neither of them is hours.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <div class="ix-spot" data-snippet="TD-14  Set up the shared repository&#10;Story Points: 5&#10;Comment: 5 points = 5 hours, so this is done by lunch" data-q="What is wrong with the comment on this ticket?" data-a="It converts points into hours. A 5 means about the size of the team's other 5s, compared item to item. It is not a time, and the team never agreed it was."></div>
+        <h3>Planning poker</h3>
+        <p>Planning poker is a common way for a team to reach a number together. Each Developer puts forward a size from
+        the scale, and the team agrees one figure for the item by comparing it with items it has sized before.</p>
+        <p>The value of
+        the practice is the conversation it forces. When one person says 3 and another says 8, the question "why is yours a
+        3 and mine an 8?" usually brings out work that one of them had not thought about. The number belongs to the whole
+        team, so the loudest voice in the conversation does not get to set it.</p>
+        <p>Take two toy items. The team has already agreed that "add a hello script" is its
+        reference 1.</p>
+        <table>
+          <thead><tr><th>Item</th><th>Sizes put forward</th><th>Agreed</th></tr></thead>
+          <tbody>
+            <tr><td>Add a hello script</td><td>1, 1, 1, 2</td><td>1</td></tr>
+            <tr><td>Set up the shared repository with branch protection</td><td>3, 3, 5, 8</td><td>5</td></tr>
+          </tbody>
+        </table>
+        <p>The first item needs little discussion. On the second, the person who said 8 was counting access rights, a
+        README and the protection rules themselves, and the people who said 3 knew a repository template already existed.
+        After comparing it again with items the team has sized, everyone settles on 5, meaning several times the size of
+        the hello script.</p>
+        <p>You recognise the practice by cards or buttons showing 1, 2, 3, 5, 8, 13, and by a "Story Points"
+        field on a ticket.</p>
+        <h3>Velocity, and why it does not travel between teams</h3>
+        <p>Velocity is the number of points a team completes per Sprint. It is meaningful only within one team, measured
+        over several Sprints. Its job is forecasting: the Guide notes that the
+        more the Developers know about their past performance, their upcoming capacity and their Definition of Done, the
+        more confident they will be in their Sprint forecasts.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>A team that
+        finished 20, 22 and 19 points in its last three Sprints has a reasonable basis for pulling about 20 into the next
+        one.</p>
+        <p>Comparing velocity between teams is misleading because each team built its own scale. A team that calls a small
+        change a 3 will show double the velocity of a team that calls the same change a 1 or a 2, while doing the same work.
+        Once velocity becomes a target that managers compare, the easiest way to raise it is to inflate the estimates, and
+        the forecast stops meaning anything.</p>
+        <h3>Backlog refinement</h3>
+        <p>Estimates do not appear for the first time at Sprint Planning. Product Backlog refinement is the ongoing work of
+        adding detail such as description, order and size to items, and breaking large items into smaller
+        ones.<sup class="cite"><a href="#src-5">5</a></sup> By the time Sprint Planning needs a number, the item should
+        already have one, and large items have already been broken down. What reaches the Sprint Backlog is the Sprint
+        Goal, the selected items and a plan for delivering them.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <h3>From a backlog item to a user story and its tasks</h3>
+        <p>Many teams write a Product Backlog item as a user story: one sentence naming a role, a goal and a benefit.
+        The common template is "As a [type of user], I want [some goal], so that [some
+        reason]".<sup class="cite"><a href="#src-44">44</a></sup> A story that drops one of the three parts reads as
+        vague, because nobody can tell who gains or why.<sup class="cite"><a href="#src-44">44</a></sup></p>
+        <p>One from a ticket desk: "As a support agent, I want the open tickets sorted by age, so that the oldest request
+        is answered first." The story describes an outcome, and the tasks are the work the team does to deliver
+        it.<sup class="cite"><a href="#src-44">44</a></sup> At Sprint Planning the Developers often break an
+        item into work items of one day or less.<sup class="cite"><a href="#src-5">5</a></sup> For that story:</p>
+        <ul>
+          <li>Add a sort-by-age query to the ticket list.</li>
+          <li>Show an age column in the agent's view.</li>
+          <li>Write a test with three tickets of different ages.</li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A story point is a relative size agreed by comparing items, and it is not hours.</li>
+          <li>Planning poker gets the team to one agreed figure through conversation.</li>
+          <li>Velocity is meaningful only within one team, measured over several Sprints.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A story point is a relative measure of effort that the team agrees by comparing items, usually on a scale
+          like 1, 2, 3, 5, 8, 13. It isn't hours. Scrum doesn't define points at all; it only says the Developers size the
+          work.</p>
+          <p>Comparing velocity between teams is misleading because each team's points are its own scale. A five on my
+          team and a five on yours don't mean the same thing, so velocity only helps a team forecast its own next
+          Sprint.</p>
+          <p>A user story is one sentence with three parts: a role, a goal and a benefit, like "As a support agent, I
+          want tickets sorted by age, so that the oldest is answered first." Then I break it into tasks of a day or
+          less, such as adding the sort and writing a test.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Mechanics</div>
+        <h2>Version control and the three areas</h2>
+        <h3>Local, centralised and distributed version control</h3>
+        <p>Version control answers three questions a team keeps asking:</p>
+        <ul>
+          <li>what changed</li>
+          <li>who changed it</li>
+          <li>how do two people
+        change the same code without overwriting each other.</li>
+        </ul>
+        <p>Version control systems have come in three generations:</p>
+        <ul>
+          <li>local
+        systems such as RCS</li>
+          <li>centralised ones such as CVS and Subversion, where one server holds the history and each client
+        checks out a working copy</li>
+          <li>distributed ones such as Git and Mercurial, where every clone fully mirrors the
+        repository, history included.<sup class="cite"><a href="#src-20">20</a></sup></li>
+        </ul>
+        <p>A centralised server is a single point
+        of failure: while it is down nobody can collaborate or save versioned changes, and if its disk is lost without
+        backups the history goes with it. In a distributed system any clone can restore the
+        server.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <p>Because most Git operations need only local files,
+        <code>log</code>, <code>diff</code>, <code>commit</code> and <code>branch</code> work offline. Only
+        <code>push</code>, <code>pull</code> and <code>fetch</code> touch the network.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <p>Git is the tool; GitHub is one service that hosts Git repositories as remotes you reach over HTTPS or
+        SSH.<sup class="cite"><a href="#src-22">22</a></sup> If every clone has the full history, the GitHub copy is simply
+        the one the team agrees to integrate through. You recognise the difference in a README: <code>svn checkout</code>
+        means a centralised system, <code>git clone</code> a distributed one, and a <code>.git</code> folder in the project
+        root means the folder is a Git repository.</p>
+        <h3>Three areas, three states</h3>
+        <p>Git stores each commit as a snapshot of the whole tree rather than a list of per-file differences, and an
+        unchanged file is stored as a link to the previous identical one. It checksums everything with a hash before storing
+        it, so content cannot change without Git noticing; that hash is the 40-character commit id.</p>
+        <p>A file is in one of
+        three states, modified, staged or committed, matching three areas: the working tree, the staging area and the
+        <code>.git</code> directory. The staging area is a file in the Git directory that stores what will go into the next
+        commit, and its technical name is the index.<sup class="cite"><a href="#src-21">21</a></sup>
+        <code>git status</code> reports which state each file is in.<sup class="cite"><a href="#src-23">23</a></sup></p>
+<pre><code>git status
+git diff
+git add hello.py
+git diff
+git diff --staged</code></pre>
+        <p>Run this after editing a tracked <code>hello.py</code>. <code>git status</code> lists the file under "Changes not
+        staged for commit" and the first <code>git diff</code> shows your edit, because plain <code>git diff</code> compares
+        the working tree with the index. After <code>git add</code>, the second <code>git diff</code> prints nothing and
+        <code>git diff --staged</code> shows the change, because it compares the index with the last
+        commit.<sup class="cite"><a href="#src-24">24</a></sup></p>
+        <p>The first line of <code>git status</code>, "On branch main",
+        comes from HEAD, the pointer to the branch you are on. One shortcut has a cost: <code>git commit -a</code> stages
+        every change to files Git already tracks, which saves the <code>add</code>, and silently leaves a new, untracked file
+        out of the commit.<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <h3>Initializing a repository</h3>
+        <p><code>git init</code> creates a <code>.git</code> subdirectory, and nothing is tracked until you
+        <code>git add</code> it; <code>add</code> both starts tracking new files and stages modified ones. <code>git clone</code>
+        copies an existing repository with its history, while <code>git init</code> starts an empty
+        one.<sup class="cite"><a href="#src-26">26</a></sup></p>
+        <p>Git also needs to know who you are. It guesses an identity from
+        the OS user name and host name, and when it cannot (the usual case on Windows) the first commit fails with "Author
+        identity unknown" until <code>user.name</code> and <code>user.email</code> are set. <code>init.defaultBranch</code>
+        (Git 2.28 and later) names the first branch of new repositories and defaults to <code>master</code> unless you set
+        it.<sup class="cite"><a href="#src-27">27</a></sup></p>
+<pre><code>git config --global user.name "Ada Lovelace"
+git config --global user.email "ada@example.com"
+git config --global init.defaultBranch main
+mkdir team-repo
+cd team-repo
+git init
+git status</code></pre>
+        <p><code>git init</code> prints "Initialized empty Git repository in" followed by the path of the new
+        <code>.git</code> folder, and <code>git status</code> answers "On branch main", "No commits yet" and "nothing to
+        commit". <code>git init -b main</code> names the first branch for one repository without touching the global
+        setting.<sup class="cite"><a href="#src-28">28</a></sup> The first or second commit is usually a
+        <code>.gitignore</code>; for Python that means at least <code>__pycache__/</code>, <code>*.pyc</code> and
+        <code>.venv/</code>, and a pattern added after a file was committed does not untrack
+        it.<sup class="cite"><a href="#src-29">29</a></sup></p>
+        <p>The whole history lives in
+        <code>.git</code>, so deleting that folder deletes the history and leaves the files. Running <code>git init</code>
+        inside a folder that is already part of a repository (all of Documents, say) creates a nested repository that
+        confuses every later command.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A file is modified, staged or committed, matching the working tree, staging area and Git directory.</li>
+          <li>Centralised servers are a single point of failure; in a distributed system any clone can restore the server.</li>
+          <li>Most Git operations need only local files, so they work offline.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Git has three areas. The working tree is where I edit, the staging area or index holds exactly what goes into
+          the next commit, and the dot-git folder stores the committed snapshots. git add stages a change, git commit
+          records it, and git status tells me where each file stands.</p>
+          <p>In a centralised system like Subversion one server holds the history, so when it's down nobody can commit. In
+          Git every clone has the full history, so most commands work offline and any clone can restore the server.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Mechanics</div>
+        <h2>Commit, branch, merge and conflicts</h2>
+        <p>The everyday loop is commit, branch and merge. A conflict is what happens when two branches change the same
+        line.</p>
+        <h3>Commit, branch and merge</h3>
+        <p><code>git commit -m "message"</code> records the staged snapshot; without <code>-m</code> it opens the configured
+        editor. <code>git log --oneline</code> lists one commit per line.<sup class="cite"><a href="#src-25">25</a></sup> A
+        branch is a lightweight movable pointer to a commit.<sup class="cite"><a href="#src-30">30</a></sup></p>
+        <p><code>git branch feature</code> creates one and leaves you where you were; <code>git switch</code> moves HEAD, and <code>git switch -c</code> creates and switches in one
+        step.<sup class="cite"><a href="#src-31">31</a></sup> Forget the switch and your commits land on <code>main</code>,
+        so the later merge reports "Already up to date".</p>
+        <p>Because a branch is only a pointer, creating one costs almost
+        nothing, and HEAD tells Git which pointer moves forward when you commit.<sup class="cite"><a href="#src-30">30</a></sup></p>
+<pre><code>git add hello.py .gitignore
+git commit -m "Add greet function and .gitignore"
+git switch -c feature/farewell
+git add hello.py
+git commit -m "Add farewell function"
+git switch main
+git merge feature/farewell</code></pre>
+        <p>Between the switch and the second <code>add</code>, <code>hello.py</code> gains a <code>farewell</code> function.
+        The merge prints "Updating" with two short hashes, then "Fast-forward": <code>main</code> had no new commits since
+        the branch split off, so Git only moved the pointer. When both branches have new commits, Git creates a merge commit
+        with two parents instead.<sup class="cite"><a href="#src-32">32</a></sup> <code>git merge --no-ff</code> forces a
+        merge commit even when a fast-forward is possible, for teams that want every feature visible in the
+        graph.<sup class="cite"><a href="#src-33">33</a></sup></p>
+        <h3>When both branches changed the same line</h3>
+        <p>When both sides changed the same lines, Git stops with <code>CONFLICT (content)</code> and writes markers into
+        the file: <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</code> opens your side, <code>=======</code> divides, and
+        <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> plus the branch name closes theirs. You edit the file, remove all three
+        marker lines, then <code>git add</code> and <code>git commit</code>; <code>git merge --abort</code> backs out
+        entirely.<sup class="cite"><a href="#src-32">32</a></sup><sup class="cite"><a href="#src-33">33</a></sup></p>
+<pre><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+print(greet("Toronto") + "!")
+=======
+print(greet("Toronto").upper())
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature/shout</code></pre>
+        <p>Here <code>main</code> added an exclamation mark and <code>feature/shout</code> upper-cased the greeting. Keeping
+        both ideas gives one line, <code>print(greet("Toronto").upper() + "!")</code>, which prints
+        <code>HELLO, TORONTO!</code>. After <code>git add hello.py</code> and
+        <code>git commit -m "Merge feature/shout into main"</code>, <code>git log --oneline --graph</code> draws the two
+        branches splitting and rejoining at a commit with two parents.<sup class="cite"><a href="#src-34">34</a></sup></p>
+        <p>A branch that lives for a day and is merged soon shares few changed lines with other work, so it collides less
+        often and its conflicts are small. Long-lived branches drift apart, and their final merge is where whole afternoons
+        go.</p>
+        <p>In a graph a resolved conflict is a diamond whose merge commit names the branch it brought in. A file in a pull
+        request that still contains <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> is the mistake a reviewer spots first, because the file no longer
+        runs.</p>
+        <h3>Pull requests, forks and the merge options</h3>
+        <p>On GitHub a merge usually goes through a pull request, a reviewed request to merge one branch into another.
+        Push the branch, click Compare &amp; pull request, and pick the base branch to merge into and the compare branch
+        holding your changes.<sup class="cite"><a href="#src-47">47</a></sup> After approval it is
+        merged.<sup class="cite"><a href="#src-54">54</a></sup> A conflict disables the Merge pull request button: fix
+        simple ones on GitHub, others in a local clone, then push.<sup class="cite"><a href="#src-48">48</a></sup></p>
+        <p>A branch lives inside one repository. A fork is a separate repository copied from another, the upstream, with
+        its own settings and permissions.<sup class="cite"><a href="#src-49">49</a></sup> A pull request from a fork
+        proposes changes to the upstream.<sup class="cite"><a href="#src-50">50</a></sup></p>
+        <p>Rebasing replays each commit of a branch on top of another, giving the same result as a merge with a
+        straight-line history. Replayed commits are new ones, so rebase only work you have not
+        pushed.<sup class="cite"><a href="#src-51">51</a></sup> GitHub's merge button offers three
+        methods:<sup class="cite"><a href="#src-52">52</a></sup></p>
+        <table>
+          <thead><tr><th>Method</th><th>What lands on the base branch</th></tr></thead>
+          <tbody>
+            <tr><td>Merge pull request</td><td>The commits plus a merge commit</td></tr>
+            <tr><td>Squash and merge</td><td>All the commits combined into one</td></tr>
+            <tr><td>Rebase and merge</td><td>Each commit, one by one, no merge commit</td></tr>
+          </tbody>
+        </table>
+        <h3>Setting changes aside with git stash</h3>
+        <p>Mid-edit, a quick fix on <code>main</code> needs a clean working tree.
+        <code>git stash</code> saves your local modifications to a new stash entry and rolls the working tree and the
+        index back to <code>HEAD</code>.<sup class="cite"><a href="#src-45">45</a></sup> You can then switch
+        branches freely.</p>
+<pre><code>git stash
+git switch main
+# ...fix, commit, switch back...
+git stash pop</code></pre>
+        <p><code>git stash pop</code> removes the most recent entry from the list and applies it on top of the current
+        working tree.<sup class="cite"><a href="#src-45">45</a></sup> <code>git stash list</code> shows every entry,
+        newest first as <code>stash@{0}</code>.<sup class="cite"><a href="#src-45">45</a></sup> If the pop hits a
+        conflict, Git keeps the entry until you resolve it and drop it
+        yourself.<sup class="cite"><a href="#src-45">45</a></sup></p>
+        <h3>Branching from an older commit</h3>
+        <p>A branch can also start at an older commit, picked from the history.</p>
+<pre><code>git log --oneline</code></pre>
+<pre class="out">c3d4e5f Add farewell function
+b2c3d4e Add greet function and .gitignore
+a1b2c3d Initial commit</pre>
+        <p>Each line starts with an abbreviated hash, enough to name the
+        commit.<sup class="cite"><a href="#src-34">34</a></sup> Both branch-creating commands accept a start point after
+        the name. <code>git switch -c fix/greeting b2c3d4e</code> creates the branch at that commit and moves you onto
+        it.<sup class="cite"><a href="#src-31">31</a></sup> <code>git branch fix/greeting b2c3d4e</code> creates it
+        there and leaves you where you are.<sup class="cite"><a href="#src-46">46</a></sup> With no start point the branch
+        begins at <code>HEAD</code>.<sup class="cite"><a href="#src-46">46</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A branch is a lightweight movable pointer to a commit.</li>
+          <li>A fast-forward only moves the pointer; diverged branches get a merge commit with two parents.</li>
+          <li>A conflict means both branches changed the same lines; you edit the file and remove the markers.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>git branch creates a branch but leaves me where I am; git switch with -c creates it and moves me onto it. If I
+          forget to switch, my commits land on main and the later merge has nothing to do.</p>
+          <p>A fast-forward happens when main has no new commits since my branch split off, so Git just moves the pointer.
+          If main has moved too, Git makes a merge commit with two parents, and if both sides touched the same lines it
+          stops with a conflict that I resolve by hand.</p>
+          <p>If I'm mid-edit and need a clean tree, git stash sets my changes aside and resets the files to HEAD; git
+          stash pop brings them back afterwards. A branch doesn't have to start at the tip: I read git log --oneline,
+          take the short hash I want, and git switch -c with that hash starts the branch there.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Mechanics</div>
+        <h2>Remotes: push, fetch and pull</h2>
+        <h3>Naming a remote and pushing with an upstream</h3>
+        <p>A remote is another copy of the repository that you exchange commits with. <code>origin</code> is the default
+        name Git gives the remote you cloned from, and it is only a short name for a URL; <code>git remote add</code>
+        registers one and <code>git remote -v</code> lists them.<sup class="cite"><a href="#src-35">35</a></sup> What a
+        hosting service keeps for you is a bare repository, one with no working tree.<sup class="cite"><a href="#src-36">36</a></sup>
+        A bare repository in the next folder therefore behaves exactly like GitHub, minus the sign-in.</p>
+<pre><code>git init --bare ../origin.git
+git remote add origin ../origin.git
+git remote -v
+git push -u origin main
+git status</code></pre>
+        <p><code>git remote -v</code> prints <code>origin</code> twice, once marked <code>(fetch)</code> and once
+        <code>(push)</code>. The push reports <code>* [new branch] main -&gt; main</code> and that <code>main</code> is set up
+        to track <code>origin/main</code>, and <code>git status</code> now says the branch is up to date with
+        <code>origin/main</code>. The <code>-u</code> sets the upstream, so later <code>git push</code> and
+        <code>git pull</code> need no arguments.<sup class="cite"><a href="#src-37">37</a></sup> The setting is stored, which
+        is why you pass <code>-u</code> once per branch. Before it, a plain <code>git push</code> stops with "has no upstream
+        branch". With a GitHub URL in place of <code>../origin.git</code> the commands are the same.</p>
+        <h3>Fetch first, then pull</h3>
+        <p><code>git fetch</code> downloads new history from the remote without changing your working
+        tree.<sup class="cite"><a href="#src-38">38</a></sup> <code>git pull</code> is <code>git fetch</code> followed by a
+        merge of the tracked upstream branch, or a rebase when <code>pull.rebase</code> is
+        set.<sup class="cite"><a href="#src-39">39</a></sup> That makes <code>pull</code> convenient and occasionally
+        surprising: it can create a merge commit you did not plan or drop a conflict into your files. Fetching first lets you
+        look before you integrate.</p>
+<pre><code>git fetch
+git status
+git log --oneline origin/main
+git pull</code></pre>
+        <p>Say a teammate cloned the same remote and pushed a commit that adds <code>README.md</code>. After the fetch,
+        <code>git status</code> reports that your branch is behind <code>origin/main</code> by 1 commit and can be
+        fast-forwarded, and the log of <code>origin/main</code> shows the teammate's commit on top of yours. Nothing in your
+        folder has changed yet. The pull then prints "Fast-forward" and the README appears.</p>
+        <h3>When the two histories have diverged</h3>
+        <p>Now suppose you commit locally before pulling, and the teammate pushes again. Each side has a commit the other
+        lacks. When neither <code>pull.rebase</code> nor a <code>--rebase</code>, <code>--no-rebase</code> or
+        <code>--ff-only</code> flag says how to reconcile them, Git 2.33.1 and later refuses with "Need to specify how to
+        reconcile divergent branches"; versions 2.27 to 2.33.0 printed the same text as a warning and merged
+        anyway.<sup class="cite"><a href="#src-39">39</a></sup><sup class="cite"><a href="#src-40">40</a></sup> Stating the
+        strategy yourself makes the behaviour the same on every machine:</p>
+<pre><code>git pull --ff-only
+git pull --no-rebase --no-edit
+git log --oneline --graph
+git push</code></pre>
+        <p>The first command fetches, sees the histories cannot be fast-forwarded, and stops with "Not possible to
+        fast-forward, aborting." without touching your files. The second merges the two histories with a merge commit, and
+        the graph shows a new split and rejoin.<sup class="cite"><a href="#src-39">39</a></sup> Rebasing is the other way to reconcile, and the previous step explains it.</p>
+        <p>The same rule
+        explains a rejected push: the remote refuses a non-fast-forward update, one where the remote branch has commits you
+        do not have, so you fetch and merge before pushing again rather than overwrite a teammate's
+        work.<sup class="cite"><a href="#src-37">37</a></sup> On screen it reads
+        <code>! [rejected] main -&gt; main (fetch first)</code>.</p>
+        <h3>Authenticating to GitHub</h3>
+        <p>GitHub remotes can be addressed over HTTPS or SSH. HTTPS pushes authenticate with a personal access token or a
+        credential helper, and never with your account password; Git Credential Manager, bundled with Git for Windows, opens
+        a browser sign-in on the first push.<sup class="cite"><a href="#src-22">22</a></sup> SSH authenticates with a key pair
+        registered on GitHub instead of a token.<sup class="cite"><a href="#src-22">22</a></sup> The usual first-day failure is a password typed at an
+        HTTPS prompt and rejected; the fix is the token or the browser sign-in.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>origin is only a short name for a URL.</li>
+          <li>Setting the upstream once means later push and pull need no arguments.</li>
+          <li>Fetch first to look before you integrate; pull is a fetch followed by a merge.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>origin is just the default short name for the remote URL a repository was cloned from. The -u on the first
+          push sets my branch's upstream to origin/main, and Git remembers it, so after that plain push and pull know where
+          to go.</p>
+          <p>A push gets rejected when the remote branch has commits I don't have. I fetch, look at what came in, merge it,
+          and push again, rather than overwrite my teammate's work.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Practice</div>
+        <h2>The Git exercise: a history a reviewer can read</h2>
+        <p>The exercise is a GitHub repository with a feature branch, a merge, one resolved conflict and readable commit
+        messages, marked against a rubric. The rubric marks what Git does not check: whether the
+        history explains itself and the merge really happened.</p>
+        <h3>Commit messages that tell the story</h3>
+        <p>A good commit message is a short summary line of about 50 characters in the imperative mood ("Add login form",
+        not "Added" or "fix"), a blank line, then a body that explains what changed and why rather than
+        how.<sup class="cite"><a href="#src-41">41</a></sup> Tools such as
+        <code>git log --oneline</code> and <code>git shortlog</code> show only the first line, so the summary must stand
+        alone.<sup class="cite"><a href="#src-42">42</a></sup></p>
+<pre><code>git commit -m "Document how to run hello.py" -m "New teammates kept asking how to start the script, so the README now says it."
+git log -1
+git log --oneline</code></pre>
+        <p><code>git log -1</code> shows the full message, summary and body.<sup class="cite"><a href="#src-34">34</a></sup> <code>git log --oneline</code> shows only "Document how to run hello.py" next to its short
+        hash, and the commits below it should read the same way.</p>
+        <div class="ix-spot" data-snippet="3f2a1c9 final2&#10;8b7d0e4 update&#10;1a2b3c4 fix&#10;b4a1a27 Add greet function and .gitignore" data-q="Git accepted all four commits. Which ones would a reviewer send back, and why?" data-a="The top three. None of their summary lines says what changed, so the one-line log tells no story. Only the bottom one is an imperative summary a teammate can act on."></div>
+        <p>Pro Git also asks for each commit to be a logically separate changeset.<sup class="cite"><a href="#src-41">41</a></sup>
+        That takes discipline, and lets the next reader follow one change at a time and find the commit that introduced a
+        bug.</p>
+        <h3>Proving a conflict is really resolved</h3>
+        <p>The two classic mistakes are committing a file with <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> still inside it, and
+        running <code>git merge --abort</code> then carrying on as if the merge had
+        happened.<sup class="cite"><a href="#src-32">32</a></sup> Two checks before the commit catch the first mistake:</p>
+<pre><code>git diff --check
+python hello.py
+git add hello.py
+git commit -m "Merge feature/shout into main"</code></pre>
+        <p><code>git diff --check</code> warns when your changes introduce conflict markers or whitespace errors, and prints
+        nothing when the file is clean.<sup class="cite"><a href="#src-24">24</a></sup> Running the script is the second
+        check: a leftover marker is a <code>SyntaxError</code>, and a clean resolution prints <code>HELLO, TORONTO!</code>
+        followed by the farewell line. The graph catches the second: after a real resolution
+        <code>git log --oneline --graph</code> shows a merge commit with two parents, after an abort no merge.</p>
+        <h3>Branching strategies</h3>
+        <p>Feature branches isolate work in progress from the main line until it is ready to
+        merge.<sup class="cite"><a href="#src-43">43</a></sup> The alternative is everyone committing straight to
+        <code>main</code>, which is simpler and works for one person, and turns every half-finished change into everyone's
+        problem once there are several.</p>
+        <p>Git flow keeps two long-lived branches, <code>master</code> for production-ready
+        code and <code>develop</code> for the next release, plus feature, release and hotfix branches; it suits software shipped in numbered
+        versions.<sup class="cite"><a href="#src-53">53</a></sup> GitHub flow keeps one default branch, and every change
+        goes branch, push, pull request, review, merge.<sup class="cite"><a href="#src-54">54</a></sup> It suits a web app
+        delivered continuously.<sup class="cite"><a href="#src-53">53</a></sup></p>
+        <p>Teams write their choice down, usually beside the Definition of Done. The exercise fixes it: a feature branch
+        merged into <code>main</code>, both pushed to GitHub.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A good commit summary is short, imperative, and stands alone.</li>
+          <li>Resolving a conflict means removing all three marker lines, then staging and committing.</li>
+          <li>Feature branches keep work in progress away from the main line until it is ready.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A good commit message has a short imperative summary, around fifty characters, like "Add farewell function",
+          then a blank line and a body that says what changed and why. The summary has to stand alone, because one-line
+          logs only show that.</p>
+          <p>To resolve a conflict I read both sides between the markers, write the version that keeps what each change
+          meant, delete all three marker lines, run the code, then add and commit. If I'm lost, merge abort puts me back
+          where I started.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="8">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Ten retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>Is Python compiled or interpreted, and why does <code>__pycache__/</code> belong in <code>.gitignore</code>?</summary><p>Both. You run the source with no separate build step, but CPython compiles each module to bytecode and runs it on a virtual machine. Bytecode for imported modules is cached in <code>__pycache__</code>; it is generated and machine-specific, so it is never committed.</p></details>
+        <details class="check"><summary>On a Windows laptop, <code>python</code> opens the Microsoft Store. What is happening, and what are two ways out?</summary><p>The first <code>python</code> on PATH is the Store's app execution alias, under <code>WindowsApps</code>. Turn the two aliases off under Settings, Apps, Advanced app settings, App execution aliases, or use the <code>py</code> launcher, which finds installed versions itself.</p></details>
+        <details class="check"><summary>Where does testing happen in Scrum, and what decides when an item is done?</summary><p>Inside every Sprint, because each Increment is thoroughly verified before it counts. The Definition of Done, the team's formal description of the quality an Increment must meet, decides when an item is done.</p></details>
+        <details class="check"><summary>What is the difference between the Sprint Review and the Sprint Retrospective?</summary><p>The Review inspects the product outcome with stakeholders and decides what to adapt next. The Retrospective looks at the team itself and plans ways to raise its quality and effectiveness.</p></details>
+        <details class="check"><summary>Why is comparing velocity between two teams misleading?</summary><p>Story points are a team convention with no shared unit, so one team's 5 is not another team's 5. Velocity only helps a team forecast its own next Sprint, and comparing it invites inflated estimates.</p></details>
+        <details class="check"><summary>You edit <code>hello.py</code> and run <code>git add hello.py</code>. Why does <code>git diff</code> now print nothing, and what shows the change?</summary><p>Plain <code>git diff</code> compares the working tree with the index, and they now match. <code>git diff --staged</code> compares the index with the last commit and shows the staged change.</p></details>
+        <details class="check"><summary>You ran <code>git branch feature</code>, made two commits, switched to <code>main</code> and merged <code>feature</code>. Git said "Already up to date". What happened?</summary><p><code>git branch</code> created the branch without switching to it, so both commits landed on <code>main</code> and <code>feature</code> had nothing new. <code>git switch -c feature</code> creates and switches in one step.</p></details>
+        <details class="check"><summary>What does <code>-u</code> do in <code>git push -u origin main</code>, and why do you only need it once?</summary><p>It sets <code>origin/main</code> as the upstream of your local <code>main</code>. Git stores that setting, so later plain <code>git push</code> and <code>git pull</code> know where to go.</p></details>
+        <details class="check"><summary><code>git pull --ff-only</code> stops with "Not possible to fast-forward". What does that tell you, and how do you continue?</summary><p>Your branch and its upstream have diverged: each has a commit the other lacks. Run <code>git pull --no-rebase</code> to merge the two histories with a merge commit, resolve any conflict, then push.</p></details>
+        <details class="check"><summary>A reviewer sends back a branch whose log reads "fix", "update", "final2". What should each summary line look like instead, and what two checks prove a conflict was resolved before you commit?</summary><p>A short imperative summary of about 50 characters that says what changed, such as "Add farewell function", with a body explaining why when it needs one. Before committing a resolution, <code>git diff --check</code> should print nothing and the script should run without a <code>SyntaxError</code>.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.python.org/3/faq/general.html" target="_blank" rel="noopener">General Python FAQ</a> — what Python is and what the standard library covers.</li>
+          <li id="src-2"><a href="https://docs.python.org/3/glossary.html" target="_blank" rel="noopener">Python glossary</a> — interpreted, bytecode, CPython, garbage collection and the GIL in one place.</li>
+          <li id="src-3"><a href="https://peps.python.org/pep-0020/" target="_blank" rel="noopener">PEP 20 – The Zen of Python</a> — the design aphorisms people quote in code review.</li>
+          <li id="src-4"><a href="https://agilemanifesto.org/principles.html" target="_blank" rel="noopener">Principles behind the Agile Manifesto</a> — the twelve principles, including delivery cadence and face-to-face conversation.</li>
+          <li id="src-5"><a href="https://scrumguides.org/scrum-guide.html" target="_blank" rel="noopener">The 2020 Scrum Guide</a> — accountabilities, events, artifacts and every time-box on this page.</li>
+          <li id="src-6"><a href="https://docs.python.org/3/using/cmdline.html" target="_blank" rel="noopener">Command line and environment</a> — <code>--version</code>, <code>-i</code> and the other interpreter flags.</li>
+          <li id="src-7"><a href="https://docs.python.org/3/using/windows.html" target="_blank" rel="noopener">Using Python on Windows</a> — the <code>py</code> launcher and the Microsoft Store alias.</li>
+          <li id="src-8"><a href="https://docs.python.org/3/library/sys.html" target="_blank" rel="noopener">sys module</a> — <code>sys.executable</code> names the running interpreter.</li>
+          <li id="src-9"><a href="https://peps.python.org/pep-3147/" target="_blank" rel="noopener">PEP 3147 – PyCache</a> — why <code>.pyc</code> files carry the interpreter version in their name.</li>
+          <li id="src-10"><a href="https://docs.python.org/3/tutorial/modules.html#compiled-python-files" target="_blank" rel="noopener">Python tutorial — "Compiled" Python files</a> — when bytecode is cached and when it is not.</li>
+          <li id="src-11"><a href="https://docs.python.org/3/whatsnew/3.11.html" target="_blank" rel="noopener">What's New In Python 3.11</a> — the specializing interpreter and its speed-up.</li>
+          <li id="src-12"><a href="https://docs.python.org/3/tutorial/interpreter.html" target="_blank" rel="noopener">Python tutorial — Using the Python Interpreter</a> — starting and leaving the REPL.</li>
+          <li id="src-13"><a href="https://docs.python.org/3/tutorial/introduction.html" target="_blank" rel="noopener">Python tutorial — An Informal Introduction to Python</a> — interactive mode and the <code>_</code> name.</li>
+          <li id="src-14"><a href="https://docs.jupyter.org/en/latest/" target="_blank" rel="noopener">Jupyter documentation</a> — notebooks, cells and kernels.</li>
+          <li id="src-15"><a href="https://jupyter-notebook.readthedocs.io/en/stable/notebook.html" target="_blank" rel="noopener">Jupyter Notebook documentation — The Jupyter Notebook</a> — execution order and kernel state.</li>
+          <li id="src-16"><a href="https://www.python.org/about/apps/" target="_blank" rel="noopener">python.org — Applications for Python</a> — the main areas Python is used in.</li>
+          <li id="src-17"><a href="https://www.rfc-editor.org/rfc/rfc9110" target="_blank" rel="noopener">RFC 9110 — HTTP Semantics</a> — the request and response model every web layer speaks.</li>
+          <li id="src-18"><a href="https://docs.python.org/3/library/http.server.html" target="_blank" rel="noopener">http.server — HTTP servers</a> — a back end in the standard library, and why it is not for production.</li>
+          <li id="src-19"><a href="https://agilemanifesto.org/" target="_blank" rel="noopener">Manifesto for Agile Software Development</a> — the four values, in 2001's own words.</li>
+          <li id="src-20"><a href="https://git-scm.com/book/en/v2/Getting-Started-About-Version-Control" target="_blank" rel="noopener">Pro Git — About Version Control</a> — local, centralised and distributed systems.</li>
+          <li id="src-21"><a href="https://git-scm.com/book/en/v2/Getting-Started-What-is-Git%3F" target="_blank" rel="noopener">Pro Git — What is Git?</a> — snapshots, the three states and checksums.</li>
+          <li id="src-22"><a href="https://docs.github.com/en/get-started/getting-started-with-git/about-remote-repositories" target="_blank" rel="noopener">GitHub Docs — About remote repositories</a> — HTTPS and SSH remotes and how pushes authenticate.</li>
+          <li id="src-23"><a href="https://git-scm.com/docs/git-status" target="_blank" rel="noopener">git-status reference</a> — how each file's state is reported.</li>
+          <li id="src-24"><a href="https://git-scm.com/docs/git-diff" target="_blank" rel="noopener">git-diff reference</a> — working tree against index, index against commit, and <code>--check</code>.</li>
+          <li id="src-25"><a href="https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository" target="_blank" rel="noopener">Pro Git — Recording Changes to the Repository</a> — add, commit, log and skipping the staging area.</li>
+          <li id="src-26"><a href="https://git-scm.com/book/en/v2/Git-Basics-Getting-a-Git-Repository" target="_blank" rel="noopener">Pro Git — Getting a Git Repository</a> — <code>git init</code> against <code>git clone</code>.</li>
+          <li id="src-27"><a href="https://git-scm.com/docs/git-config" target="_blank" rel="noopener">git-config reference</a> — identity and <code>init.defaultBranch</code>.</li>
+          <li id="src-28"><a href="https://git-scm.com/docs/git-init" target="_blank" rel="noopener">git-init reference</a> — <code>-b</code> and the initial branch name.</li>
+          <li id="src-29"><a href="https://git-scm.com/docs/gitignore" target="_blank" rel="noopener">gitignore reference</a> — pattern rules and what ignoring does not do.</li>
+          <li id="src-30"><a href="https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell" target="_blank" rel="noopener">Pro Git — Branches in a Nutshell</a> — a branch as a movable pointer.</li>
+          <li id="src-31"><a href="https://git-scm.com/docs/git-switch" target="_blank" rel="noopener">git-switch reference</a> — moving between branches and <code>-c</code>.</li>
+          <li id="src-32"><a href="https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging" target="_blank" rel="noopener">Pro Git — Basic Branching and Merging</a> — fast-forward, merge commits and conflicts.</li>
+          <li id="src-33"><a href="https://git-scm.com/docs/git-merge" target="_blank" rel="noopener">git-merge reference</a> — <code>--no-ff</code> and <code>--abort</code>.</li>
+          <li id="src-34"><a href="https://git-scm.com/docs/git-log" target="_blank" rel="noopener">git-log reference</a> — <code>--oneline</code> and <code>--graph</code>.</li>
+          <li id="src-35"><a href="https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes" target="_blank" rel="noopener">Pro Git — Working with Remotes</a> — <code>origin</code>, <code>remote add</code> and <code>remote -v</code>.</li>
+          <li id="src-36"><a href="https://git-scm.com/book/en/v2/Git-on-the-Server-Getting-Git-on-a-Server" target="_blank" rel="noopener">Pro Git — Getting Git on a Server</a> — bare repositories, which is what a hosting service holds.</li>
+          <li id="src-37"><a href="https://git-scm.com/docs/git-push" target="_blank" rel="noopener">git-push reference</a> — upstreams and rejected non-fast-forward updates.</li>
+          <li id="src-38"><a href="https://git-scm.com/docs/git-fetch" target="_blank" rel="noopener">git-fetch reference</a> — downloading history without touching your files.</li>
+          <li id="src-39"><a href="https://git-scm.com/docs/git-pull" target="_blank" rel="noopener">git-pull reference</a> — fetch plus merge, and how divergent branches are reconciled.</li>
+          <li id="src-40"><a href="https://github.com/git/git/blob/master/Documentation/RelNotes/2.33.1.adoc" target="_blank" rel="noopener">Git 2.33.1 release notes</a> — when a divergent pull became a hard stop.</li>
+          <li id="src-41"><a href="https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project" target="_blank" rel="noopener">Pro Git — Contributing to a Project</a> — the commit guidelines most teams adopt.</li>
+          <li id="src-42"><a href="https://git-scm.com/docs/git-commit#_discussion" target="_blank" rel="noopener">git-commit reference — Discussion</a> — the shape of a commit message and why the first line matters.</li>
+          <li id="src-43"><a href="https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows" target="_blank" rel="noopener">Pro Git — Branching Workflows</a> — feature branches against a main line.</li>
+          <li id="src-44"><a href="https://www.mountaingoatsoftware.com/agile/user-stories" target="_blank" rel="noopener">Mountain Goat Software — User Stories</a> — the "As a … I want … so that …" template, its three parts, and tasks against stories.</li>
+          <li id="src-45"><a href="https://git-scm.com/docs/git-stash" target="_blank" rel="noopener">git-stash reference</a> — <code>stash</code>, <code>stash pop</code> and <code>stash list</code>.</li>
+          <li id="src-46"><a href="https://git-scm.com/docs/git-branch" target="_blank" rel="noopener">git-branch reference</a> — the optional <code>&lt;start-point&gt;</code> after a branch name.</li>
+          <li id="src-47"><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request" target="_blank" rel="noopener">GitHub Docs — Creating a pull request</a> — the base and compare branches.</li>
+          <li id="src-48"><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/about-merge-conflicts" target="_blank" rel="noopener">GitHub Docs — About merge conflicts</a> — why a conflicted pull request cannot be merged.</li>
+          <li id="src-49"><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks" target="_blank" rel="noopener">GitHub Docs — About forks</a> — a fork against a branch.</li>
+          <li id="src-50"><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork" target="_blank" rel="noopener">GitHub Docs — Creating a pull request from a fork</a> — proposing changes to the upstream.</li>
+          <li id="src-51"><a href="https://git-scm.com/book/en/v2/Git-Branching-Rebasing" target="_blank" rel="noopener">Pro Git — Rebasing</a> — replaying commits, and the perils of rebasing pushed work.</li>
+          <li id="src-52"><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/about-merge-methods-on-github" target="_blank" rel="noopener">GitHub Docs — About merge methods on GitHub</a> — merge commit, squash and merge, rebase and merge.</li>
+          <li id="src-53"><a href="https://nvie.com/posts/a-successful-git-branching-model/" target="_blank" rel="noopener">Vincent Driessen — A successful Git branching model</a> — git flow from its author, with his 2020 note on when it fits.</li>
+          <li id="src-54"><a href="https://docs.github.com/en/get-started/using-github/github-flow" target="_blank" rel="noopener">GitHub Docs — GitHub flow</a> — branch, pull request, review, merge.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+
+        <button class="activity-card" type="button" data-modal="deep-modal">
+          <div class="ac-k">⌖ Deep dive</div>
+          <div class="ac-t">How a marker proves a conflict was real</div>
+          <div class="ac-meta">optional · +5 min</div>
+        </button>
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 1 Day 2</footer>
+
+<!-- deep-dive modal (optional) -->
+<div id="deep-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Deep dive: how a marker proves a conflict was real</h2>
+    <p class="quiz-sub">Optional. ~5 minutes.</p>
+    <p>The exercise asks for one resolved conflict, and whoever marks it needs a way to check that the two parents of your
+    merge commit genuinely collided rather than merging cleanly. Git 2.38 added <code>git merge-tree --write-tree &lt;branch1&gt;
+    &lt;branch2&gt;</code>, which performs a real merge of two commits in memory without touching the working tree or the
+    index. It prints the resulting tree and exits 1 with <code>CONFLICT (content)</code> lines when the two sides genuinely
+    conflict.</p>
+    <p>Run it on the two parents of your merge commit and you see what a marker sees: a clean exit means the "conflict" was
+    not one, and a <code>CONFLICT (content)</code> line naming your file means it was. You need Git 2.38 or later for this
+    command; everything else on the page works from Git 2.28.</p>
+  </div>
+</div>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 2 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Confirm which Python your shell runs and tell the shell prompt, the REPL and a running script apart</li>
+      <li>Place waterfall and Scrum on the same SDLC phases and name Scrum's accountabilities, events, artifacts and time-boxes</li>
+      <li>Size backlog items with relative story points and explain why points are not hours and velocity stays inside one team</li>
+      <li>Run the local Git loop (init, add, commit, branch, merge) and resolve a conflict by reading both sides and removing all three markers</li>
+      <li>Connect a repository to a remote, push with an upstream, fetch and pull a teammate's work, and merge two diverged histories</li>
+    </ul>
+    <p class="goals-foot">Wednesday assumes your tooling check passed. Finish the check to unlock the next page.</p>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 3 — Python basics →", href: "day-3-python-basics.html" };
+window.DIAGRAM = {
+  title: "Day 2 · from a working setup to a shared history",
+  width: 500, height: 520,
+  nodes: [
+    { id:"setup", step:0, kind:"example", x:14, y:14, w:472, h:50, label:"ON-RAMP\n  python --version · >>> REPL · __pycache__", detail:"CPython compiles to bytecode and caches it for imported modules. python --version, py -0p and sys.executable say which interpreter runs; the >>> prompt means you are inside Python." },
+    { id:"sdlc", step:1, x:24, y:86, w:200, h:48, label:"SDLC phases\n  plan · design · build · test · ship", detail:"Requirements, design, implementation, testing, deployment, maintenance. Every method passes through them." },
+    { id:"agile", step:1, x:276, y:86, w:200, h:48, label:"Waterfall vs Agile\n  once in order · short cycles", detail:"Waterfall signs off each phase once. Agile delivers working software every couple of weeks to couple of months and welcomes late changes." },
+    { id:"scrum", step:2, x:24, y:162, w:200, h:48, label:"Scrum\n  3 accountabilities · 5 events · 3 artifacts", detail:"Sprint of one month or less; Daily Scrum 15 minutes; for a one-month Sprint: Planning 8 h, Review 4 h, Retrospective 3 h." },
+    { id:"points", step:3, x:276, y:162, w:200, h:48, label:"Story points\n  relative · one team's scale", detail:"Sized by comparison on 1, 2, 3, 5, 8, 13. Not hours. Velocity forecasts one team's next Sprint and nothing else." },
+    { id:"vcs", step:4, x:24, y:242, w:200, h:56, label:"Version control\n  working tree · index\n  .git · git init", detail:"Local, centralised, distributed: every Git clone holds the full history. git init creates .git; add stages, commit records, status reports each file's state." },
+    { id:"local", step:5, x:276, y:242, w:200, h:56, label:"Branch & merge\n  commit · switch -c · merge\n  conflict markers", detail:"A branch is a movable pointer. Fast-forward when main has not moved; a two-parent merge commit when it has; markers when both changed the same line." },
+    { id:"remote", step:6, x:276, y:322, w:200, h:56, label:"Remotes\n  push -u · fetch · pull\n  diverged: merge", detail:"pull is fetch plus merge. --ff-only stops on diverged histories; --no-rebase merges them. A push is rejected when the remote has commits you lack." },
+    { id:"exercise", step:7, x:24, y:402, w:452, h:48, label:"GIT EXERCISE\n  feature branch · merge · one resolved conflict · readable log", detail:"Imperative summaries of about 50 characters, a body that says why, no markers left (git diff --check), a two-parent merge in the graph." },
+    { id:"check", step:8, x:24, y:470, w:452, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"sdlc", to:"agile", label:"once or repeated" },
+    { id:"e2", step:2, from:"agile", to:"scrum", label:"one framework" },
+    { id:"e3", step:3, from:"scrum", to:"points", label:"Developers size" },
+    { id:"e4", step:4, from:"points", to:"vcs", label:"work lands in a repo" },
+    { id:"e5", step:5, from:"vcs", to:"local", label:"one item, one branch" },
+    { id:"e6", step:6, from:"local", to:"remote", label:"push / pull" },
+    { id:"e7", step:7, from:"vcs", to:"exercise", dir:"-" },
+    { id:"e8", step:7, from:"remote", to:"exercise", dir:"-" },
+    { id:"e9", step:8, from:"exercise", to:"check", dir:"-" }
+  ],
+  captions: [
+    "The on-ramp: what Python is, what a team expects, and three commands that prove which interpreter your shell runs. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "Every project passes through the same SDLC phases; waterfall does it once with sign-offs, Agile repeats it in short cycles.",
+    "Scrum has three accountabilities, five events and three artifacts, and every event is time-boxed.",
+    "Story points size backlog items by comparison; the scale and the velocity built on it belong to one team.",
+    "Version control: every Git clone carries the full history, and each file sits in the working tree, the index or the .git directory.",
+    "Commit, branch and merge: a branch per backlog item, a fast-forward or a merge commit, and a conflict resolved by hand.",
+    "Remotes: push -u once, fetch to look, pull to integrate, and an explicit choice when the histories have diverged.",
+    "The exercise joins both halves: a branch, a merge, one real conflict resolved, and a log a teammate can read.",
+    "You can now explain the SDLC, Scrum, story points and the whole Git round trip without looking."
+  ]
+};
+window.QUIZ = {
+  id: "w01-d2",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "What does a plain git pull do?",
+      options: ["Downloads new commits and leaves your branch untouched", "Runs git fetch and then merges the tracked upstream branch into yours", "Uploads your branch to the remote", "Deletes local commits the remote does not have"], answer: 1,
+      explain: "pull is fetch followed by a merge of the tracked branch (or a rebase when pull.rebase is set). fetch alone is the download-only command." },
+    { type: "scq", stem: "A teammate says a backlog item is \"5 points\". What does the 5 mean?",
+      options: ["Five hours of work", "Five days of work", "Relative effort compared with the team's other items, on a scale such as 1, 2, 3, 5, 8, 13", "A priority rank set by the Product Owner"], answer: 2,
+      explain: "Points are relative effort agreed by comparing items. They are not hours or days, and the Scrum Guide does not define them at all." },
+    { type: "tf", stem: "Adding __pycache__/ to .gitignore after the folder was already committed stops Git from tracking it.", answer: false,
+      explain: "A pattern added after a file was committed does not untrack it. .gitignore only affects files Git is not tracking yet." },
+    { type: "mcq", stem: "Which of these are Scrum artifacts in the 2020 Scrum Guide? Select all that apply.",
+      options: ["Product Backlog", "Sprint Backlog", "Burndown chart", "Increment"], answer: [0, 1, 3],
+      explain: "The Guide names three artifacts: Product Backlog, Sprint Backlog and Increment. A burndown chart is a common addition, like story points, and the Guide does not define it." },
+    { type: "match", stem: "Match each Git term to what it means.",
+      pairs: [
+        { l: "fast-forward", r: "main had no new commits, so Git only moves the pointer" },
+        { l: "merge commit", r: "a commit with two parents that joins two diverged histories" },
+        { l: "upstream", r: "the remote branch a local branch tracks, set by push -u" },
+        { l: "index", r: "the staging area: what goes into the next commit" }
+      ],
+      explain: "Fast-forward: a pointer move, no new commit. Merge commit: two parents. Upstream: where plain push and pull go. Index: the technical name of the staging area." },
+    { type: "open", stem: "In two or three sentences: git merge stops with a conflict in hello.py. Walk through finishing the merge, and say how you would back out instead.",
+      hint: "Three marker lines, two checks, two commands.",
+      model: "Open hello.py, read both sides between <<<<<<< and >>>>>>>, write the line that keeps what each change meant, and delete all three marker lines. Check with git diff --check and by running the script, then git add hello.py and git commit. To back out entirely, run git merge --abort, which restores the state before the merge." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w10d2">
+<title>W10·D2 — Retrievers &amp; the first chains | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Retrievers &amp; the first chains: the help-centre chatbot answers from its own articles</h1>
+        <div class="meta">
+          <span><b>Week 10</b> · Day 2</span>
+          <span>Tue Dec 15, 2026</span>
+          <span>LangChain</span>
+          <span><b>~35 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-03 · python 3.12.10 · langchain-core 1.9.0 · langchain 1.5.2 · langchain-aws 1.10.0 · langchain-chroma 1.2.0 · chromadb 1.5.9</span>
+        </div>
+        <p class="summary">This page starts from Monday's result: a script that embedded the help-centre
+        articles and the forum posts with Bedrock into two Chroma collections on your own machine. It turns that store
+        into a retriever, adds multi-query retrieval, explains how LangChain chains are built from runnables with the
+        pipe, and finishes with a retrieval chain that answers a customer's message from the articles. The curriculum
+        names two of the topics after old LangChain classes, <code>LLMChain</code> and
+        <code>SimpleSequentialChain</code>; the page teaches their current form and how to port the old code.
+        Afterwards you can explain what a retriever returns, what multi-query costs, what the pipe and a dict do in a
+        chain, and where to look when an answer is wrong.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Retrievers</div>
+        <h2>Retrievers: a question in, documents out</h2>
+        <p>Monday's page ended with two Chroma collections on disk and a search run by hand. This step wraps that
+        search in a retriever, the piece a chain can call like any other step.</p>
+        <h3>What a retriever is</h3>
+        <p>A retriever is an object that takes a question as text and returns a list of documents that match it.
+        LangChain describes it as "an interface that returns documents given an unstructured query", and every vector
+        store can be turned into one.<sup class="cite"><a href="#src-1">1</a></sup> The store's
+        <code>as_retriever</code> method does the turning and returns a
+        <code>VectorStoreRetriever</code>.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <p>The store already has search methods, so why wrap them? Each search method takes its own arguments and
+        returns its own shape. A retriever has one entry point, <code>invoke(question)</code>, and always answers with
+        a list of <code>Document</code> objects, the text-plus-metadata records Monday loaded. With one shape, a chain
+        can treat search as one more step.</p>
+<pre><code>from store import open_store
+
+retriever = open_store("help_centre").as_retriever(search_kwargs={"k": 3})
+docs = retriever.invoke("my money has not come back")
+print([d.metadata["source"] for d in docs])
+print([d.id for d in docs])</code></pre>
+<pre class="out">['kb-012', 'kb-029', 'kb-011']
+['kb-012', 'kb-029', 'kb-011']</pre>
+        <p><code>open_store</code> is Monday's helper that opens a named collection with the Bedrock embedding model.
+        <code>search_kwargs={"k": 3}</code> asks for three documents; leave it out and you get four, the
+        default.<sup class="cite"><a href="#src-2">2</a></sup> The question shares no word with the article that
+        answers it, yet <code>kb-012</code>, Refund timelines, comes first at a cosine distance of 0.808, where lower
+        means closer. Both lines print the same ids because the articles were stored with their article id as the
+        document id, and <code>Document.id</code> carries it back.</p>
+<pre><code>results = retriever.batch(["promo code", "lost parcel"])
+print([[d.metadata["source"] for d in docs] for docs in results])</code></pre>
+<pre class="out">[['kb-013', 'kb-029', 'kb-021'], ['kb-015', 'kb-020', 'kb-017']]</pre>
+        <p><code>batch</code> takes a list of questions and returns a list of lists, one inner list per question in the
+        same order. The nested list comprehension turns each inner list into its ids. Printing whole
+        <code>Document</code> objects instead floods the terminal with article text, so every example here reads the
+        ids.</p>
+        <h3>Choosing what comes back: k, a filter and MMR</h3>
+        <p><code>as_retriever</code> takes a <code>search_type</code> and a dict of
+        <code>search_kwargs</code>.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <table>
+          <thead><tr><th>search_type</th><th>What it returns</th><th>Keys it reads (default)</th></tr></thead>
+          <tbody>
+            <tr><td><code>"similarity"</code> (the default)</td><td>the <code>k</code> closest documents</td><td><code>k</code> (4), <code>filter</code></td></tr>
+            <tr><td><code>"mmr"</code></td><td><code>k</code> documents close to the question and different from each other</td><td><code>k</code>, <code>fetch_k</code> (20), <code>lambda_mult</code> (0.5)</td></tr>
+            <tr><td><code>"similarity_score_threshold"</code></td><td>only documents above a relevance score</td><td><code>k</code>, <code>score_threshold</code></td></tr>
+          </tbody>
+        </table>
+        <p>A filter keeps only documents whose metadata match. In Chroma, <code>{"category": "billing"}</code> is
+        shorthand for <code>{"category": {"$eq": "billing"}}</code>, and <code>$and</code> and <code>$or</code>
+        combine conditions.<sup class="cite"><a href="#src-3">3</a></sup></p>
+<pre><code>billing = open_store("help_centre").as_retriever(
+    search_kwargs={"k": 3, "filter": {"category": "billing"}})
+print([d.metadata["source"] for d in billing.invoke("my money has not come back")])</code></pre>
+<pre class="out">['kb-012', 'kb-011', 'kb-010']</pre>
+        <p>All three are billing articles. <code>kb-029</code> sat second without the filter; it is not in the billing
+        category, so the filter drops it and <code>kb-010</code>, Downloading an invoice, moves up.</p>
+        <p>Maximal marginal relevance (MMR) "optimizes for similarity to query AND diversity among selected
+        documents". Chroma's MMR fetches <code>fetch_k</code> documents (20 by default) and passes them to the
+        MMR algorithm, which returns <code>k</code>.<sup class="cite"><a href="#src-4">4</a></sup><sup class="cite"><a href="#src-2">2</a></sup> <code>lambda_mult</code> sets the balance: 1 is the least
+        variety and 0 the most.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code>plain = open_store("help_centre").as_retriever(search_kwargs={"k": 3})
+mmr = open_store("help_centre").as_retriever(
+    search_type="mmr", search_kwargs={"k": 3, "fetch_k": 10})
+print([d.metadata["source"] for d in plain.invoke("payment")])
+print([d.metadata["source"] for d in mmr.invoke("payment")])</code></pre>
+<pre class="out">['kb-014', 'kb-011', 'kb-010']
+['kb-014', 'kb-029', 'kb-028']</pre>
+        <p>MMR kept <code>kb-014</code>, Paying in instalments, and swapped two billing articles for
+        <code>kb-029</code>, Error codes at checkout, and <code>kb-028</code>, Connecting a smart speaker, which sits
+        at a distance of 0.89 and has nothing to do with payment. Variety costs relevance. MMR
+        pays off when the top results are near-copies, such as several chunks of one forum post, and not on 30
+        distinct articles.</p>
+        <h3>When nothing in the store is relevant</h3>
+        <p>A plain retriever always returns <code>k</code> documents, even when none of them helps. "what is a good
+        recipe for banana bread" still returns three help-centre articles. On this store,
+        <code>similarity_search_with_relevance_scores</code> reports 1 minus the cosine distance: "How long does a
+        refund take?" scores <code>kb-012</code> at 0.492 (a distance of 0.508) and the next article at 0.196, while
+        the banana question tops out at 0.09. A retriever built with <code>search_type="similarity_score_threshold"</code>
+        and a <code>score_threshold</code> in <code>search_kwargs</code> drops every document below that
+        score.<sup class="cite"><a href="#src-2">2</a></sup></p>
+<pre><code>guard = open_store("help_centre").as_retriever(
+    search_type="similarity_score_threshold",
+    search_kwargs={"score_threshold": 0.3})
+print(guard.invoke("what is a good recipe for banana bread"))</code></pre>
+        <p>In a run on 2026-12-03 it printed <code>[]</code>, an empty list, after a warning that read "No relevant
+        docs were retrieved using the relevance score threshold 0.3". The value 0.3 fits this
+        store only: it sits between the scores measured here, and another store needs its own.</p>
+        <h3>The Runnable interface a retriever shares</h3>
+        <p>Last week's model had <code>invoke</code>, <code>batch</code> and <code>stream</code>. The retriever has
+        the same three because both are Runnables, LangChain's "unit of work that can be invoked, batched, streamed,
+        transformed and composed". By default <code>batch</code> runs <code>invoke</code> in parallel on a pool of
+        threads (several calls waiting on the network at once).<sup class="cite"><a href="#src-5">5</a></sup> Prompts, parsers and whole chains share the interface,
+        which step 3 builds on.</p>
+        <p>You recognise a retriever in someone else's code by these shapes:</p>
+        <ul>
+          <li><code>store.as_retriever(search_kwargs={"k": 3})</code> followed by <code>retriever.invoke("...")</code>.</li>
+          <li><code>search_type="mmr"</code> with a <code>fetch_k</code> in its <code>search_kwargs</code>.</li>
+          <li>A filter passed at call time, <code>retriever.invoke(query, filter={"source": "news"})</code>, as the
+          Chroma integration page writes it.<sup class="cite"><a href="#src-6">6</a></sup></li>
+          <li>In older code, <code>retriever.get_relevant_documents(query)</code>, which no longer exists in
+          LangChain 1.x; <code>invoke</code> replaces it.<sup class="cite"><a href="#src-5">5</a></sup></li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A retriever takes a string and returns a list of Documents; any vector store can become one.</li>
+          <li>k sets how many come back, a filter narrows by metadata, MMR trades relevance for variety.</li>
+          <li>A plain retriever always returns k documents; a score threshold can return none.</li>
+          <li>Retrievers are Runnables, with the same invoke, batch and stream as a model.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A retriever is LangChain's interface for search: a string goes in and a list of documents comes out. I
+          usually get one from a vector store with as_retriever. Its advantage over calling the store directly is that
+          it's a Runnable, so it drops into a chain beside the prompt and the model.</p>
+          <p>k is how many documents come back, a metadata filter limits which ones are eligible, and MMR picks results
+          that are relevant but different from each other. A plain retriever always returns k documents, so to detect
+          "nothing relevant" I'd use a relevance score threshold tuned on my own data.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Multi-query retrieval</div>
+        <h2>Multi-query retrieval: asking the same question several ways</h2>
+        <p>A retriever is only as good as the question it gets. This step puts a model in front of it to write better
+        questions.</p>
+        <h3>Why a customer's words can miss the article</h3>
+        <p>The retriever compares the meaning of the question with the meaning of each article, as embedding vectors.
+        A short, vague message can land nearest to the wrong articles. For "i cant get in", the plain top three were
+        <code>kb-006</code> Signing in with fingerprint or face, <code>kb-025</code> Pages loading slowly and
+        <code>kb-029</code> Error codes at checkout. The article that answers it, <code>kb-001</code> Resetting a
+        forgotten password, was not among them.</p>
+        <p>Multi-query retrieval asks a model to reword the question several times, searches with every version and
+        keeps each document found once. LangChain's ready-made version does exactly that: "Given a query, use an LLM
+        to write a set of queries", retrieve for each and return "the unique union of all retrieved
+        docs".<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <p>In LangChain 1.x that class lives only in the legacy package
+        <code>langchain-classic</code>,<sup class="cite"><a href="#src-8">8</a></sup> so the chatbot builds the same
+        idea from a prompt, a parser and <code>batch</code>. Step 4's box names the old class.</p>
+        <h3>A rewriter: prompt, model, parser, splitter</h3>
+        <p>The rewriter is a short chain in <code>retrieval.py</code>. Its prompt sits in <code>prompts.py</code>
+        beside last week's <code>ANSWER_PROMPT</code>.</p>
+<pre><code>REWRITE_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Rewrite the customer's question three different ways for a help-centre "
+               "search. Write one question per line and nothing else."),
+    ("human", "{question}"),
+])
+
+
+def split_lines(text):
+    """Return the non-empty lines of a model reply, stripped."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def make_rewriter(model):
+    """Return a chain that turns a question into a list of rewrites."""
+    return REWRITE_PROMPT | model | StrOutputParser() | RunnableLambda(split_lines)</code></pre>
+        <p>The last line does the work. The prompt fills <code>{question}</code>, the model replies,
+        <code>StrOutputParser</code> turns the reply into plain text, and <code>split_lines</code> turns the text into
+        a list. <code>str.splitlines</code> drops the line breaks and returns <code>[]</code> for an empty
+        string.<sup class="cite"><a href="#src-9">9</a></sup> <code>RunnableLambda</code> "converts a python callable
+        into a <code>Runnable</code>", so a plain function can sit in the pipe.<sup class="cite"><a href="#src-10">10</a></sup>
+        The model is passed in, so <code>retrieval.py</code> never imports <code>chatbot.py</code>.</p>
+<pre><code>from chatbot import make_model
+from retrieval import make_retriever, make_rewriter, multi_query_retrieve
+
+rewriter = make_rewriter(make_model())
+print(rewriter.invoke({"question": "i cant get in"}))</code></pre>
+<pre class="out">['I am unable to log in.', 'I cannot access my account.', "I'm having trouble signing in."]</pre>
+        <p>That is one recorded run, and the wording varies between runs. What must hold is a Python list of three
+        questions. In one of eight measured questions, Nova Lite numbered its lines ("1. My app is constantly
+        crashing.") although the prompt said one question per line and nothing else. <code>split_lines</code> keeps
+        the "1. " and the search still works, but a parser can expect a format that the prompt can ask for and cannot
+        enforce.</p>
+        <h3>One batch of searches, each chunk kept once</h3>
+<pre><code>def multi_query_retrieve(question, retriever, rewriter):
+    """Search with the question and its rewrites; keep each chunk once."""
+    queries = [question] + rewriter.invoke({"question": question})
+    found = {}
+    for docs in retriever.batch(queries):
+        for doc in docs:
+            found.setdefault(doc.id, doc)
+    return list(found.values())</code></pre>
+        <p><code>queries</code> holds the customer's own question first, then the three rewrites. One
+        <code>batch</code> call searches with all four and returns four lists of three documents. The loop keys each
+        document on its id with <code>dict.setdefault</code>: "If key is in the dictionary, return its value. If not,
+        insert key with a value of default".<sup class="cite"><a href="#src-9">9</a></sup></p>
+        <p>A repeat is ignored, and because dictionaries keep insertion order, <code>list(found.values())</code> is
+        each chunk once, in order of first appearance.<sup class="cite"><a href="#src-9">9</a></sup> Four queries of
+        three results means at most 12 documents; eight measured questions kept between 3 and 7.</p>
+        <div class="ix-predict" data-q="The question has three rewrites and the retriever has k=3. How many model calls, how many searches and at most how many unique documents does one multi_query_retrieve call make?" data-a="One model call (the rewriter), four searches in a single batch (the question plus three rewrites), and at most 12 documents, fewer once repeats are dropped by id."></div>
+<pre><code>docs = multi_query_retrieve("i cant get in", make_retriever(), rewriter)
+print([d.metadata["source"] for d in docs])</code></pre>
+        <p>In one recorded run this returned seven unique articles: the plain top three, then <code>kb-001</code>
+        Resetting a forgotten password, <code>kb-003</code>, <code>kb-005</code> and <code>kb-004</code>, brought in
+        by rewrites such as "I cannot access my account." The extra ids change with the rewrites; what must hold is
+        that <code>kb-001</code> is in the list and was not in the plain top three.</p>
+        <h3>What it costs and when to skip it</h3>
+        <p>Every question now costs one extra Nova Lite call and four searches, each of which embeds its query with
+        Titan. Measured, that came to 0.6 to 1.6 seconds per question. <code>batch</code> here means parallel calls
+        made by your own program, "distinct from batch APIs supported by inference providers", and
+        <code>max_concurrency</code> in its config caps how many run at once, which helps on an account with a low
+        Bedrock quota.<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <p>It does not always help. For "my money has not come back" the plain retriever already ranks
+        <code>kb-012</code> first; the rewrites only added <code>kb-015</code>, <code>kb-004</code> and, in one of two
+        runs, <code>kb-019</code> Returning an item. Those extra articles land in the prompt for the model to read. On
+        clear questions, or where a second of latency matters, plain retrieval is enough.</p>
+        <p>Multi-query is one form of what LangChain's RAG guide calls query enhancement: "rewriting unclear queries,
+        generating multiple variations, or expanding queries with additional
+        context".<sup class="cite"><a href="#src-12">12</a></sup> Step 5's cleaning step is another form, one clear
+        question instead of three variants. Both put a model call before the search. You recognise multi-query code by
+        these lines:</p>
+        <ul>
+          <li><code>REWRITE_PROMPT | model | StrOutputParser() | RunnableLambda(split_lines)</code>, a chain that
+          returns a list of questions.</li>
+          <li><code>retriever.batch([question] + rewrites)</code>, one search per version.</li>
+          <li><code>found.setdefault(doc.id, doc)</code>, the de-duplication by id.</li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A vague message can miss the article that answers it; rewordings search from other angles.</li>
+          <li>The rewriter is prompt, model, parser and a line splitter; the search is one batch call.</li>
+          <li>setdefault keeps each document once, in the order it was first found.</li>
+          <li>Each question costs one more model call and three more searches, so skip it for clear questions.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Similarity search compares meanings, and a short, vague message can sit closer to the wrong articles. For
+          "i cant get in" the plain search missed the password-reset article. Multi-query has a model reword the
+          question a few times, searches with every version and keeps the union, so one of the rewordings reaches the
+          right article.</p>
+          <p>My version makes one model call for three rewrites, then one batch of four searches, and keys each
+          document on its id with setdefault so it appears once. The cost is an extra model call and extra searches
+          per question, so I wouldn't use it when questions are already clear or latency is tight.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">LangChain chains</div>
+        <h2>LangChain chains: the pipe, a dict of runnables and the passthrough</h2>
+        <p>The rewriter in step 2 was already a chain. This step names its parts, so the retrieval chain in steps 4
+        to 6 reads as a few familiar pieces.</p>
+        <h3>What goes in and what comes out of each step</h3>
+        <p>A chain is a set of steps where each step's output becomes the next step's input. In LangChain every step
+        is a Runnable, with the same <code>invoke</code>, <code>batch</code> and
+        <code>stream</code>.<sup class="cite"><a href="#src-5">5</a></sup> What differs between steps is the shape
+        they take and the shape they return:</p>
+        <table>
+          <thead><tr><th>Runnable</th><th>Takes</th><th>Returns</th></tr></thead>
+          <tbody>
+            <tr><td><code>ANSWER_PROMPT</code>, a chat prompt template</td><td>a dict with <code>context</code> and <code>question</code></td><td>the filled-in messages</td></tr>
+            <tr><td>the model from <code>make_model()</code></td><td>messages</td><td>an AI message, with <code>.text</code> and token usage</td></tr>
+            <tr><td><code>StrOutputParser()</code></td><td>a message</td><td>a plain string</td></tr>
+            <tr><td>a retriever</td><td>a string</td><td>a list of <code>Document</code> objects</td></tr>
+            <tr><td><code>RunnableLambda(split_lines)</code></td><td>a string</td><td>a list of strings</td></tr>
+          </tbody>
+        </table>
+        <p>Read the table as a rule for joining: two steps fit together only where one row's "Returns" is the next
+        row's "Takes". The prompt, the model and the parser fit in that order; a retriever cannot feed the prompt
+        directly, because the prompt wants a dict and the retriever returns a list.</p>
+        <h3>The pipe builds a sequence</h3>
+        <p>Writing <code>a | b</code> builds a <code>RunnableSequence</code>, a "Sequence of <code>Runnable</code>
+        objects, where the output of one is the input of the next". LangChain calls it "the most important
+        composition operator in LangChain", and any sequence "automatically supports sync, async,
+        batch".<sup class="cite"><a href="#src-13">13</a></sup> This way of building chains is called LCEL, the
+        LangChain Expression Language.</p>
+        <p>A chain built this way is itself a Runnable. You call it with <code>invoke</code> like a
+        single model, batch it over a list, and pipe it into a bigger chain. Step 5 pipes one whole chain into
+        another for exactly that reason.</p>
+        <h3>A dict of runnables and RunnablePassthrough</h3>
+        <p>The answer prompt needs two values, <code>context</code> and <code>question</code>, but the chain starts
+        with a single question string. A dict solves it. <code>RunnableParallel</code> "runs a mapping of
+        <code>Runnable</code>s in parallel" on the same input, and a dict literal inside a sequence "is coerced to a
+        RunnableParallel".<sup class="cite"><a href="#src-14">14</a></sup> It hands the input to every value and
+        returns a dict of their outputs under the same keys.</p>
+        <p><code>RunnablePassthrough</code> "behaves almost like the identity function": it returns its input
+        unchanged.<sup class="cite"><a href="#src-15">15</a></sup> In the dict it carries the question forward beside
+        the retrieved context. <code>format_docs</code> below is a plain function, shown in step 4, that joins the
+        documents into one block of text.</p>
+<pre><code>from langchain_core.runnables import RunnablePassthrough
+
+from chatbot import format_docs, make_chain
+from retrieval import make_retriever
+
+find = make_retriever()
+rag = {"context": find | format_docs, "question": RunnablePassthrough()} | make_chain()
+print(type(rag).__name__)
+print(type(rag.first).__name__)</code></pre>
+<pre class="out">RunnableSequence
+RunnableParallel</pre>
+        <p>The whole chain is a <code>RunnableSequence</code>, and its first step, <code>rag.first</code>, is the dict
+        turned into a <code>RunnableParallel</code>. Called with "How long does a refund take?", the string goes to
+        both values. <code>find | format_docs</code> turns it into context text, the passthrough hands it on as the
+        question, and the resulting dict is exactly what <code>ANSWER_PROMPT</code> takes. <code>format_docs</code> needs no wrapper:
+        the pipe turns a plain function into a Runnable, the job <code>RunnableLambda</code> does by
+        hand.<sup class="cite"><a href="#src-13">13</a></sup><sup class="cite"><a href="#src-10">10</a></sup></p>
+        <p>You recognise LCEL in someone else's code by these shapes:</p>
+        <ul>
+          <li><code>prompt | model | StrOutputParser()</code>, the basic three-step pipe.</li>
+          <li><code>{"context": retriever | format_docs, "question": RunnablePassthrough()} | prompt | model</code>,
+          the retrieval shape.</li>
+          <li><code>RunnableParallel(context=..., question=...)</code>, the same dict written as a class.</li>
+          <li><code>RunnablePassthrough.assign(...)</code>, which passes the input through and adds
+          keys.<sup class="cite"><a href="#src-15">15</a></sup></li>
+        </ul>
+        <h3>A fixed chain or a model that chooses</h3>
+        <p>Every message that enters this chain runs every step. LangChain's RAG guide calls that 2-step RAG:
+        "Retrieval always happens before generation. Simple and predictable", and "the maximum number of LLM calls is
+        known and capped".<sup class="cite"><a href="#src-12">12</a></sup> The guide compares it with agentic RAG, where
+        a model decides when to retrieve, which comes later this week.</p>
+        <table>
+          <thead><tr><th>Architecture</th><th>Control</th><th>Flexibility</th><th>Latency</th></tr></thead>
+          <tbody>
+            <tr><td>2-step RAG (a fixed chain)</td><td>High</td><td>Low</td><td>Fast</td></tr>
+            <tr><td>Agentic RAG (a model chooses)</td><td>Low</td><td>High</td><td>Variable</td></tr>
+          </tbody>
+        </table>
+        <p>The limit of a fixed chain is that it cannot skip a step a simple message does not need. Its strength is
+        that you know before the call how many model calls it makes and what it costs.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Every step is a Runnable; steps join only where one's output fits the next one's input.</li>
+          <li>The pipe builds a RunnableSequence, which is itself a Runnable.</li>
+          <li>A dict in a chain becomes a RunnableParallel; RunnablePassthrough carries the input unchanged.</li>
+          <li>A fixed chain is predictable and capped; a model that chooses steps is more flexible.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>LCEL is LangChain's way of building chains by joining Runnables with the pipe operator. The pipe makes a
+          RunnableSequence where each step's output is the next step's input, and the sequence is itself a Runnable,
+          so I can invoke it, batch it or pipe it into a bigger chain.</p>
+          <p>A dict inside a chain becomes a RunnableParallel: every value gets the same input and I get back a dict.
+          In a RAG chain the retriever fills the context key and RunnablePassthrough carries the original question
+          into the question key, because the prompt needs both.</p>
+          <p>I'd use a fixed chain when every question needs the same steps, because the calls are capped and
+          predictable. I'd let a model choose steps only when the questions vary enough to pay for that.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">LLMChain</div>
+        <h2>LLMChain: the one-step chain from prompt to model to parser</h2>
+        <p>The curriculum names this topic after an old LangChain class. The idea behind it is the smallest useful
+        chain: fill a prompt, call the model once, return the answer.</p>
+        <h3>What the one-step chain does</h3>
+        <p>The old single-step class wrapped a prompt and a model into one object. Its reference page now reads
+        "Deprecated since version 0.1.17. Use RunnableSequence, e.g., <code>prompt | llm</code> instead. Will be
+        removed in version 2.0.0", and the port it shows is <code>prompt | model |
+        StrOutputParser()</code>.<sup class="cite"><a href="#src-16">16</a></sup> Last week's
+        <code>make_chain</code> is already that port:</p>
+<pre><code>def make_chain():
+    """Return the answer chain: prompt, then model, then parser."""
+    return ANSWER_PROMPT | make_model() | StrOutputParser()</code></pre>
+        <p>The dict you pass to <code>invoke</code> fills the prompt, the filled messages go to the model, and the
+        model's message goes to the parser. <code>make_model()</code> builds <code>ChatBedrockConverse</code>, the
+        "Bedrock chat model integration built on the Bedrock converse
+        API",<sup class="cite"><a href="#src-17">17</a></sup> here with Nova Lite,
+        <code>amazon.nova-lite-v1:0</code>.<sup class="cite"><a href="#src-18">18</a></sup> Last Friday's page covers
+        the model and the prompt in full.</p>
+        <p>The parser is easy to forget. The old class returned a dict with a <code>text</code> key, so code
+        read <code>result["text"]</code>. A pipe that ends in <code>StrOutputParser()</code> returns the plain string,
+        which is why <code>make_chain</code> ends there and why the chain's output can feed a <code>print</code> or
+        another chain directly.</p>
+        <h3>Feeding the one-step chain from the retriever</h3>
+        <p>Last week the context was typed by hand. Now it comes from step 2's search, through the dict of step
+        3. Two functions in <code>chatbot.py</code> do it:</p>
+<pre><code>def format_docs(docs):
+    """Join documents into one context block, each led by its source id."""
+    return "\n\n".join(f"[{doc.metadata['source']}] {doc.page_content}" for doc in docs)
+
+
+def make_rag_chain():
+    """Return a chain that answers a question from retrieved articles."""
+    model = make_model()
+    retriever = make_retriever()
+    rewriter = make_rewriter(model)
+    find = RunnableLambda(lambda question: multi_query_retrieve(question, retriever, rewriter))
+    return {"context": find | format_docs, "question": RunnablePassthrough()} | make_chain()</code></pre>
+        <p><code>format_docs</code> writes one block per document, <code>[&lt;source&gt;] &lt;page_content&gt;</code>,
+        with a blank line between blocks. <code>"\n\n".join(...)</code> glues the blocks with that blank line, and the
+        expression inside the parentheses is a generator expression: a list comprehension without the list, consumed
+        once by <code>join</code>.<sup class="cite"><a href="#src-9">9</a></sup></p>
+        <p>In <code>make_rag_chain</code>, <code>lambda question: ...</code> is a one-line function with no name. It
+        takes the question and calls <code>multi_query_retrieve</code> with the retriever and rewriter built just
+        above. <code>RunnableLambda</code> makes it a Runnable,<sup class="cite"><a href="#src-10">10</a></sup> and
+        the last line is step 3's dict feeding <code>make_chain()</code>.</p>
+<pre><code>from chatbot import make_rag_chain
+
+print(make_rag_chain().invoke("How long does a refund take?"))</code></pre>
+        <p>One recorded run answered from <code>kb-012</code>: a refund to a card takes 5 to 10 business days and
+        store credit arrives at once. The wording varies; what must hold is a refund period taken from that article.
+        The context the prompt received starts with a block led by <code>[kb-012] title: Refund timelines</code>. The
+        ids are in the context so you can trace each block; asking the model to cite them is the next page's work.</p>
+        <p><code>make_rag_chain()</code> takes a plain string, because the passthrough hands
+        that string to the prompt as <code>question</code>. Calling it with <code>{"question": ...}</code> sends a dict
+        into <code>multi_query_retrieve</code> and the search, which fails.</p>
+        <h3>Porting old LLMChain code</h3>
+        <p>In LangChain 1.x, <code>from langchain.chains import LLMChain</code> raises
+        <code>ModuleNotFoundError: No module named 'langchain.chains'</code>. Version 1 moved legacy chains and the old
+        retrievers to <code>langchain-classic</code> "to keep the core packages lean and focused",<sup class="cite"><a href="#src-19">19</a></sup>
+        with the new import <code>from langchain_classic.chains import LLMChain</code>.<sup class="cite"><a href="#src-8">8</a></sup>
+        That import works, because <code>langchain-classic</code> arrives as a dependency of the course's pins. It is
+        still legacy code: <code>LLMChain</code> is scheduled for removal in
+        2.0.0,<sup class="cite"><a href="#src-16">16</a></sup> so the port is the pipe.</p>
+        <div class="callout">
+          <div class="k">Older LangChain code you will meet</div>
+          <table>
+            <thead><tr><th>Old form</th><th>What it did</th><th>Current form</th></tr></thead>
+            <tbody>
+              <tr><td><code>LLMChain(llm=llm, prompt=prompt)</code>, then <code>chain.run(...)</code> or <code>chain.invoke({...})["text"]</code></td><td>one prompt, one model call</td><td><code>prompt | model | StrOutputParser()</code>, then <code>chain.invoke({...})</code></td></tr>
+              <tr><td><code>SimpleSequentialChain(chains=[chain_one, chain_two])</code></td><td>the output of one chain fed into the next</td><td><code>chain_one | chain_two</code> (step 5)</td></tr>
+              <tr><td><code>MultiQueryRetriever.from_llm(retriever=..., llm=...)</code></td><td>rewrite the question, search with each version, keep the union</td><td>a rewriter chain and <code>retriever.batch</code> (step 2)</td></tr>
+              <tr><td><code>RetrievalQA</code></td><td>retrieve, then answer</td><td>the dict-of-runnables chain above</td></tr>
+              <tr><td><code>retriever.get_relevant_documents(query)</code></td><td>search</td><td><code>retriever.invoke(query)</code> (step 1)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The one-step chain is prompt, model and parser joined by the pipe.</li>
+          <li>Ending in StrOutputParser returns a plain string, not a dict with a text key.</li>
+          <li>format_docs and a dict of runnables feed retrieved articles into the same chain.</li>
+          <li>Old chain imports fail on LangChain 1.x; port them to the pipe, not to the legacy package.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>LLMChain wrapped a prompt and a model into one call. It's been deprecated since 0.1.17, and in LangChain 1
+          I write the same thing as prompt piped into model piped into an output parser, which returns a plain
+          string.</p>
+          <p>LangChain moved to composing Runnables because one interface covers everything: a pipe of Runnables is
+          itself a Runnable, so I get invoke, batch and stream for free and can nest chains, instead of learning a
+          class per pattern.</p>
+          <p>If I inherited code that imports LLMChain from langchain.chains, it would fail with a
+          ModuleNotFoundError on LangChain 1. The quick fix is the langchain_classic import, but that package is
+          legacy, so I'd port it to the pipe.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">SimpleSequentialChain</div>
+        <h2>SimpleSequentialChain: two steps where one output feeds the next</h2>
+        <p>This topic is also named after an old class. The idea is two chains in a row, where the first one's answer
+        is the second one's question.</p>
+        <h3>A cleaning step before the search</h3>
+        <p>Customers do not write search queries. A message such as "hi so i ordered stuff 2 weeks ago and its STILL
+        not here??" carries a greeting, capitals and question marks that tell the search nothing. A cleaning step
+        rewrites the message as one clear question before anything searches with it.</p>
+<pre><code>CLEAN_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Rewrite the customer's message as one short, clear question about the online "
+               "shop. Keep every detail that matters. Reply with the question only."),
+    ("human", "{message}"),
+])
+
+
+def make_clean_chain():
+    """Return a chain that turns a customer's message into one clear question."""
+    return CLEAN_PROMPT | make_model() | StrOutputParser()</code></pre>
+        <p><code>CLEAN_PROMPT</code> lives in <code>prompts.py</code> and takes one variable,
+        <code>message</code>. <code>make_clean_chain</code> is a one-step chain like step 4's, so it takes
+        <code>{"message": ...}</code> and returns a string.</p>
+<pre><code>from chatbot import make_clean_chain
+
+msg = "hi so i ordered stuff 2 weeks ago and its STILL not here??"
+print(make_clean_chain().invoke({"message": msg}))</code></pre>
+<pre class="out">Have my items ordered two weeks ago still not arrived?</pre>
+        <p>That is one recorded run; the wording varies. The greeting and the shouting are gone and the two weeks
+        survived, which is the job. The risk is that a rewording can drop a detail the customer gave,
+        such as an order number or a product. "Keep every detail that matters" asks the model to keep them but cannot
+        force it.</p>
+        <h3>Joining two chains with the pipe</h3>
+        <p>The old two-step class was a "Simple chain where the outputs of one step feed directly into next", and its
+        reference page now lives under
+        <code>langchain-classic</code>.<sup class="cite"><a href="#src-20">20</a></sup> The pipe says the same thing
+        for any two runnables: "the output of one is the input of the
+        next".<sup class="cite"><a href="#src-13">13</a></sup></p>
+<pre><code>def make_full_chain():
+    """Return a chain that cleans a message, then answers it from retrieved articles."""
+    return make_clean_chain() | make_rag_chain()</code></pre>
+        <p>One line joins the two chains, and it works only because the shapes meet at the seam: the first chain
+        returns a string and the second takes a string, so no glue code sits between them.</p>
+        <table>
+          <thead><tr><th>Chain</th><th>Takes</th><th>Returns</th></tr></thead>
+          <tbody>
+            <tr><td><code>make_clean_chain()</code></td><td><code>{"message": ...}</code></td><td>one clear question, a string</td></tr>
+            <tr><td><code>make_rag_chain()</code></td><td>a question string</td><td>an answer string</td></tr>
+            <tr><td><code>make_full_chain()</code></td><td><code>{"message": ...}</code></td><td>an answer string</td></tr>
+          </tbody>
+        </table>
+<pre><code>from chatbot import make_full_chain
+
+print(make_full_chain().invoke({"message": "my money hasnt come back from the return"}))</code></pre>
+        <p>One recorded run answered from <code>kb-012</code>, Refund timelines, and its answer even named "the
+        'Refund timelines' article (kb-012)", though <code>ANSWER_PROMPT</code> never asks for that. The ids sit in
+        the <code>format_docs</code> context, so the model may repeat them.<sup class="cite"><a href="#src-12">12</a></sup>
+        Asking for citations on purpose is the next page's first topic.</p>
+        <p>The old class was "simple" because each step had one input and one output. A named-output version lifted
+        that limit; it is the next page's subtopic.</p>
+        <h3>What each extra step costs</h3>
+        <p>Each step added to a fixed chain runs on every message. Clean, rewrite and answer make three Nova Lite
+        calls per message, plus the four Titan searches of step 2, and each model call is another place where a detail
+        can be lost.<sup class="cite"><a href="#src-12">12</a></sup> The cleaning step pays off on messy messages
+        and is wasted on a message that is already a clear question.</p>
+        <div class="ix-predict" data-q="One customer message goes through make_full_chain. How many Nova Lite calls does it make, and which step makes each?" data-a="Three: the cleaning step rewrites the message, the rewriter writes three versions of the clean question, and the answer chain writes the reply. The four searches use Titan embeddings, not Nova Lite."></div>
+        <p>You recognise a two-step sequence in someone else's code by these shapes:</p>
+        <ul>
+          <li>In older code, <code>SimpleSequentialChain(chains=[chain_one, chain_two])</code>.</li>
+          <li>In current code, <code>chain_one | chain_two</code>, where <code>chain_one</code> returns a string and
+          <code>chain_two</code> takes one.</li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A cleaning step turns a messy message into one clear question before the search.</li>
+          <li>Two chains join with the pipe when the first one's output is the second one's input.</li>
+          <li>make_clean_chain takes a message dict; make_rag_chain takes a string; the full chain takes a message dict.</li>
+          <li>Every added step is another model call and another chance to drop a detail.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>SimpleSequentialChain ran chains in a row, with each one's output fed into the next. With Runnables I
+          write chain one pipe chain two, and it works as long as the first chain returns what the second one
+          takes.</p>
+          <p>I clean a customer's message before searching because greetings and shouting add nothing to the search;
+          one clear question retrieves better. The risk is that the rewording drops a detail, like an order number,
+          so I'd log the cleaned question and check it.</p>
+          <p>"Simple" meant one input and one output per step. If a later step needs several named values, a single
+          string between steps is not enough.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">The retrieval chain</div>
+        <h2>The retrieval chain end to end</h2>
+        <p>Steps 1 to 5 built the parts. Put together, one customer message travels through them in this order:</p>
+        <ol>
+          <li>The cleaning chain rewrites the message as one clear question.</li>
+          <li>The rewriter writes three more versions of that question.</li>
+          <li>One batch of four searches returns help-centre articles, each kept once.</li>
+          <li><code>format_docs</code> joins them into a context block led by their ids.</li>
+          <li>The answer prompt, the model and the parser turn context and question into a reply.</li>
+        </ol>
+        <p>That is a retrieval chain: a fixed chain that retrieves documents for a question, puts them in the prompt
+        as context and has the model answer from them. LangChain's guide calls the shape 2-step RAG, with retrieval
+        always before generation.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <h3>A loop that answers customers</h3>
+        <p>The last piece is <code>main()</code> in <code>chatbot.py</code>, which keeps asking for messages until
+        the customer enters an empty line.</p>
+<pre><code>def main():
+    """Answer customer messages until an empty line."""
+    chain = make_full_chain()
+    while True:
+        message = input("Customer: ").strip()
+        if not message:
+            break
+        print("Assistant:", chain.invoke({"message": message}))</code></pre>
+        <p><code>input("Customer: ")</code> prints its prompt, waits, and returns what was typed as a string, and
+        <code>.strip()</code> removes spaces at either end. An empty string counts as false in an <code>if</code>, so
+        <code>if not message</code> is true and <code>break</code> leaves the <code>while True</code> loop. The chain is built once, before the
+        loop, and each message is answered on its own: the loop keeps no memory of earlier messages, which Thursday's page
+        adds.</p>
+<pre><code>cd rag-chatbot
+source .venv/Scripts/activate
+export AWS_PROFILE=rag-course
+export PYTHONUTF8=1
+python chatbot.py</code></pre>
+        <p>The first four lines are the usual start of a new Git Bash in the project: the folder, the Python 3.12
+        virtual environment, the AWS profile and UTF-8 output. The program then shows <code>Customer:</code> and
+        waits.</p>
+        <p>In one recorded run, "How long does a refund take?" got the refund period from <code>kb-012</code>,
+        and "Do you sell gift cards?" got "I do not know if we offer gift cards", followed by a suggestion to contact
+        support. The wording varies; the gift-card reply comes from last week's rule in the answer prompt, because no
+        article covers gift cards.</p>
+        <h3>Two ways an answer goes wrong</h3>
+        <p>When the chatbot answers badly, the fault sits in one of two places. Looking at the retrieved ids first
+        tells you which.</p>
+        <table>
+          <thead><tr><th>Failure</th><th>How you tell</th><th>Where to look</th></tr></thead>
+          <tbody>
+            <tr><td>Retrieval missed</td><td>the article that answers the question is not in the list <code>multi_query_retrieve</code> returned</td><td>the search: the rewrites, <code>k</code>, a filter</td></tr>
+            <tr><td>The answer ignored the context</td><td>the article is in the list, but the reply does not use it</td><td>the answer prompt and the model</td></tr>
+          </tbody>
+        </table>
+        <p>Run <code>multi_query_retrieve</code> on the same question in the REPL and print the ids, as in step 2.
+        The list is never empty (step 1), so an off-topic question reaches the model with unrelated context, and
+        only the prompt's "say you do not know" rule stops a made-up answer.</p>
+        <h3>What one message costs</h3>
+        <p>Each message makes three Nova Lite calls (clean, rewrite, answer) and four Titan embeddings, one per
+        search. The on-demand prices in us-east-1, read on 2026-12-03, are these:<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <ul>
+          <li>Nova Lite: US$0.00006 per 1,000 input tokens and US$0.00024 per 1,000 output tokens.</li>
+          <li>Titan Text Embeddings V2: US$0.00002 per 1,000 input tokens.</li>
+        </ul>
+        <p>A worked example with round numbers: an answer call that reads 1,000 tokens of context and writes 100
+        tokens costs 1 × 0.00006 + 0.1 × 0.00024 = US$0.000084. The cleaning and rewriting calls are shorter, so a
+        whole message stays a small fraction of a cent.</p>
+        <p>Time matters more than money here. Every call waits on the network, and the batch of searches runs in
+        parallel threads to save some of that wait.<sup class="cite"><a href="#src-5">5</a></sup> A new AWS account
+        can have a low request quota; if a batch hits a throttling error, pass
+        <code>config={"max_concurrency": 2}</code> to <code>retriever.batch</code> to cap how many calls run at
+        once.<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The full chain is clean, rewrite, retrieve, format, then answer, the same steps every time.</li>
+          <li>The input loop answers each message alone and stops on an empty line.</li>
+          <li>Check the retrieved ids first: retrieval missed, or the answer ignored the context.</li>
+          <li>One message is three Nova Lite calls and four embeddings, a fraction of a cent.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>My retrieval chain runs the same steps every time. It cleans the customer's message into one clear
+          question, a model writes three rewrites, and one batch of four searches returns articles that I keep once
+          each by id. I format those into context with their ids, and a prompt, the model and a parser answer
+          from that context.</p>
+          <p>When a customer gets a wrong answer, I first read the ids that the multi-query step returned. If the
+          right article is missing, retrieval missed, and I look at the rewrites, k or a filter. If it's there
+          and the reply ignores it, the fault is in the answer prompt or the model.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task" data-id="t1" data-title="Retrievers" data-q="Write &lt;code&gt;relevant_ids(distances, threshold, k=4)&lt;/code&gt;, the rule a score-threshold retriever applies. &lt;code&gt;distances&lt;/code&gt; is a dict of article id to cosine distance, and an article&#x27;s relevance is 1 minus its distance. Return a list of at most &lt;code&gt;k&lt;/code&gt; ids whose relevance is at or above &lt;code&gt;threshold&lt;/code&gt;, most relevant first, or &lt;code&gt;[]&lt;/code&gt; when no article reaches the threshold. For example, &lt;code&gt;relevant_ids({&quot;kb-012&quot;: 0.508, &quot;kb-011&quot;: 0.804, &quot;kb-029&quot;: 0.854}, 0.3)&lt;/code&gt; returns &lt;code&gt;[&quot;kb-012&quot;]&lt;/code&gt;.">
+<pre class="task-starter"><code>def relevant_ids(distances, threshold, k=4):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert relevant_ids({"kb-012": 0.508, "kb-011": 0.804, "kb-029": 0.854}, 0.3) == ["kb-012"], "keeps only the articles whose relevance, 1 minus the distance, reaches the threshold"
+assert relevant_ids({"kb-011": 0.75, "kb-029": 0.854, "kb-012": 0.508, "kb-010": 0.55}, 0.25) == ["kb-012", "kb-010", "kb-011"], "lists every id at or above the threshold, most relevant first"
+assert relevant_ids({"kb-028": 0.91, "kb-016": 0.93, "kb-020": 0.95}, 0.3) == [], "returns an empty list when no article is relevant enough"
+assert relevant_ids({"kb-001": 0.41, "kb-002": 0.62, "kb-003": 0.45, "kb-004": 0.58, "kb-005": 0.52, "kb-006": 0.66}, 0.3, k=2) == ["kb-001", "kb-003"], "returns at most k ids"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="Multi-query retrieval" data-q="Write &lt;code&gt;unique_union(results)&lt;/code&gt;, the step of multi-query retrieval that keeps each chunk once. &lt;code&gt;results&lt;/code&gt; is a list of lists of article ids, one inner list per search, with the customer&#x27;s own question first and then its rewrites. Return a list that holds each id once, in the order it was first found. For example, &lt;code&gt;unique_union([[&quot;kb-006&quot;, &quot;kb-025&quot;], [&quot;kb-001&quot;, &quot;kb-006&quot;], [&quot;kb-025&quot;, &quot;kb-003&quot;]])&lt;/code&gt; returns &lt;code&gt;[&quot;kb-006&quot;, &quot;kb-025&quot;, &quot;kb-001&quot;, &quot;kb-003&quot;]&lt;/code&gt;.">
+<pre class="task-starter"><code>def unique_union(results):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>assert sorted(unique_union([["kb-006", "kb-025"], ["kb-001", "kb-006"], ["kb-025", "kb-003"]])) == ["kb-001", "kb-003", "kb-006", "kb-025"], "lists each id once, however many searches found it"
+assert unique_union([["kb-006", "kb-025", "kb-029"], ["kb-001", "kb-006", "kb-003"], ["kb-001", "kb-005", "kb-025"], ["kb-004", "kb-001", "kb-006"]]) == ["kb-006", "kb-025", "kb-029", "kb-001", "kb-003", "kb-005", "kb-004"], "keeps the order of first appearance, the customer's own question's ids first"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t3" data-title="LangChain chains" data-q="&lt;code&gt;find&lt;/code&gt; is a retriever, &lt;code&gt;format_docs&lt;/code&gt; joins documents into one block of text, and &lt;code&gt;make_chain()&lt;/code&gt; is &lt;code&gt;ANSWER_PROMPT | model | StrOutputParser()&lt;/code&gt;, whose prompt needs &lt;code&gt;context&lt;/code&gt; and &lt;code&gt;question&lt;/code&gt;. The chain has to start from one question string. Which chain answers it?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t3" value="0"> <code>find | format_docs | make_chain()</code></label></li>
+            <li><label><input type="radio" name="t3" value="1"> <code>{"context": find | format_docs} | make_chain()</code></label></li>
+            <li><label><input type="radio" name="t3" value="2"> <code>{"context": find | format_docs, "question": RunnablePassthrough()} | make_chain()</code></label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 2, "explain": "The answer prompt takes a dict with both &lt;code&gt;context&lt;/code&gt; and &lt;code&gt;question&lt;/code&gt;, but the chain starts with one string, so a dict hands that string to both values. &lt;code&gt;find | format_docs&lt;/code&gt; turns it into context text and &lt;code&gt;RunnablePassthrough()&lt;/code&gt; carries it on unchanged as the question; without the passthrough the prompt gets no question, and piping &lt;code&gt;format_docs&lt;/code&gt; straight in hands the prompt a string where it wants a dict."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t4" data-title="LLMChain" data-q="Code you inherit reads &lt;code&gt;chain = LLMChain(llm=llm, prompt=prompt)&lt;/code&gt; and then &lt;code&gt;answer = chain.invoke({...})[&quot;text&quot;]&lt;/code&gt;. It has to run on LangChain 1.x, where &lt;code&gt;from langchain.chains import LLMChain&lt;/code&gt; fails. Which port do you write?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t4" value="0"> Keep both lines and change the import to <code>from langchain_classic.chains import LLMChain</code>.</label></li>
+            <li><label><input type="radio" name="t4" value="1"> <code>chain = prompt | model | StrOutputParser()</code>, then <code>answer = chain.invoke({...})</code>.</label></li>
+            <li><label><input type="radio" name="t4" value="2"> <code>chain = prompt | model | StrOutputParser()</code>, then <code>answer = chain.invoke({...})["text"]</code>.</label></li>
+            <li><label><input type="radio" name="t4" value="3"> <code>chain = prompt | model</code>, then <code>answer = chain.invoke({...})</code>.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "&lt;code&gt;LLMChain&lt;/code&gt; is deprecated and scheduled for removal in 2.0.0, so the port is the pipe, and a pipe that ends in &lt;code&gt;StrOutputParser()&lt;/code&gt; returns the plain string the old code read from the &lt;code&gt;text&lt;/code&gt; key. The &lt;code&gt;langchain_classic&lt;/code&gt; import runs today, but it keeps legacy code that version 2.0.0 removes."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t5" data-title="SimpleSequentialChain" data-q="&lt;code&gt;make_clean_chain()&lt;/code&gt; takes &lt;code&gt;{&quot;message&quot;: ...}&lt;/code&gt; and returns one clear question as a string. &lt;code&gt;make_rag_chain()&lt;/code&gt; takes a question string and returns an answer string. Which one chain cleans a customer&#x27;s message and then answers it?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t5" value="0"> <code>make_rag_chain() | make_clean_chain()</code></label></li>
+            <li><label><input type="radio" name="t5" value="1"> <code>make_clean_chain() | (lambda q: {"question": q}) | make_rag_chain()</code></label></li>
+            <li><label><input type="radio" name="t5" value="2"> <code>SimpleSequentialChain(chains=[make_clean_chain(), make_rag_chain()])</code></label></li>
+            <li><label><input type="radio" name="t5" value="3"> <code>make_clean_chain() | make_rag_chain()</code></label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 3, "explain": "The cleaning chain returns a string and the RAG chain takes a string, so the shapes meet at the seam and the pipe joins them with no glue code. Wrapping the question in &lt;code&gt;{\"question\": ...}&lt;/code&gt; sends a dict into the search, which fails, because &lt;code&gt;make_rag_chain()&lt;/code&gt; takes a plain string."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t6" data-title="The retrieval chain" data-q="A customer writes &quot;i cant get in&quot;, and the reply says nothing about resetting a password. You run &lt;code&gt;multi_query_retrieve&lt;/code&gt; on the same question, and &lt;code&gt;kb-001&lt;/code&gt; Resetting a forgotten password is in the list it returns. Where do you look?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t6" value="0"> At the answer prompt and the model, because the answer ignored the context.</label></li>
+            <li><label><input type="radio" name="t6" value="1"> At the rewrites, <code>k</code> or a filter, because the search missed the article.</label></li>
+            <li><label><input type="radio" name="t6" value="2"> At the search type, switching the retriever to MMR for more varied articles.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 0, "explain": "The article that answers the question is in the list, so retrieval did not miss: the reply ignored the context, and the place to look is the answer prompt and the model. The rewrites, &lt;code&gt;k&lt;/code&gt; and a filter are the fixes for an article missing from the list, and MMR trades relevance for variety."}</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Nine retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>What does a retriever take and return, and why use one instead of calling the vector store's search method?</summary><p>It takes a question as a string and returns a list of <code>Document</code> objects. Because it is a Runnable with <code>invoke</code>, <code>batch</code> and <code>stream</code>, it can sit inside a chain beside the prompt, the model and the parser.</p></details>
+        <details class="check"><summary>On "payment", plain similarity returned <code>kb-014</code>, <code>kb-011</code>, <code>kb-010</code> and MMR returned <code>kb-014</code>, <code>kb-029</code>, <code>kb-028</code>. Which is better here, and why?</summary><p>Plain similarity. MMR traded two relevant billing articles for variety and pulled in a smart-speaker article that has nothing to do with payment. MMR helps when the top results are near-copies, such as chunks of one forum post, not on 30 distinct articles.</p></details>
+        <details class="check"><summary>"what is a good recipe for banana bread" still returns three help-centre articles. Why, and how could the retriever return none?</summary><p>A plain retriever always returns <code>k</code> documents, however weak the match. A <code>similarity_score_threshold</code> retriever with a <code>score_threshold</code> such as 0.3 returns an empty list, because the banana question tops out at a relevance of 0.09 on this store.</p></details>
+        <details class="check"><summary>Walk through <code>multi_query_retrieve</code>: what is called, how many times, and how are duplicates removed?</summary><p>The rewriter makes one model call that returns three rewrites. The question and the rewrites go to one <code>retriever.batch</code> call, four searches of three results each. Each document is stored in a dict with <code>setdefault</code> under its id, so a repeat is ignored and the order of first appearance is kept.</p></details>
+        <details class="check"><summary>What does the pipe operator build, and what does a dict inside a chain become?</summary><p><code>a | b</code> builds a <code>RunnableSequence</code>, where the output of one step is the input of the next, and the sequence is itself a Runnable. A dict becomes a <code>RunnableParallel</code>: every value gets the same input and the result is a dict of their outputs.</p></details>
+        <details class="check"><summary>Why does the retrieval chain need <code>RunnablePassthrough</code>?</summary><p>The answer prompt needs both <code>context</code> and <code>question</code>, but the chain starts with one question string. The retriever branch turns the string into context, and the passthrough hands the same string on unchanged as the question.</p></details>
+        <details class="check"><summary>Old code reads <code>from langchain.chains import LLMChain</code>. What happens on LangChain 1.x, and what do you write instead?</summary><p>It fails with <code>ModuleNotFoundError: No module named 'langchain.chains'</code>, because version 1 moved legacy chains to <code>langchain-classic</code>. Write <code>prompt | model | StrOutputParser()</code>, which returns a plain string instead of a dict with a <code>text</code> key.</p></details>
+        <details class="check"><summary>Why does <code>make_clean_chain() | make_rag_chain()</code> work with no glue code, and what can the cleaning step get wrong?</summary><p>The cleaning chain returns a string and the RAG chain takes a string, so the shapes meet at the seam. The rewording can drop a detail the customer gave, such as an order number, and the prompt can only ask the model to keep it.</p></details>
+        <details class="check"><summary>A customer gets a wrong answer. How do you tell whether retrieval missed or the answer ignored the context?</summary><p>Run <code>multi_query_retrieve</code> on the same question and read the ids. If the article that answers it is missing, retrieval missed; if it is there and the reply does not use it, the answer ignored the context.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.langchain.com/oss/python/integrations/retrievers" target="_blank" rel="noopener">LangChain: Retrievers</a> — what a retriever is, and that every vector store can become one.</li>
+          <li id="src-2"><a href="https://reference.langchain.com/python/langchain-core/vectorstores/base/VectorStore/as_retriever" target="_blank" rel="noopener">LangChain reference: VectorStore.as_retriever</a> — search types, <code>search_kwargs</code> and their defaults.</li>
+          <li id="src-3"><a href="https://docs.trychroma.com/docs/querying-collections/metadata-filtering" target="_blank" rel="noopener">Chroma: Metadata Filtering</a> — the filter shorthand and <code>$and</code> / <code>$or</code>.</li>
+          <li id="src-4"><a href="https://reference.langchain.com/python/langchain-chroma/vectorstores/Chroma/max_marginal_relevance_search" target="_blank" rel="noopener">LangChain reference: Chroma.max_marginal_relevance_search</a> — what MMR optimises and how <code>fetch_k</code> works.</li>
+          <li id="src-5"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/Runnable" target="_blank" rel="noopener">LangChain reference: Runnable</a> — the shared interface, and how <code>batch</code> runs in threads.</li>
+          <li id="src-6"><a href="https://docs.langchain.com/oss/python/integrations/vectorstores/chroma" target="_blank" rel="noopener">LangChain: Chroma integration</a> — retrievers over Chroma, with a filter passed at call time.</li>
+          <li id="src-7"><a href="https://reference.langchain.com/python/langchain-classic/retrievers/multi_query/MultiQueryRetriever" target="_blank" rel="noopener">LangChain reference: MultiQueryRetriever (langchain-classic)</a> — the legacy ready-made multi-query retriever.</li>
+          <li id="src-8"><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1" target="_blank" rel="noopener">LangChain v1 migration guide</a> — what moved to <code>langchain-classic</code> and the new imports.</li>
+          <li id="src-9"><a href="https://docs.python.org/3.12/library/stdtypes.html" target="_blank" rel="noopener">Python 3.12: Built-in Types</a> — <code>dict.setdefault</code>, insertion order, <code>str.splitlines</code> and <code>str.join</code>.</li>
+          <li id="src-10"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/RunnableLambda" target="_blank" rel="noopener">LangChain reference: RunnableLambda</a> — turning a Python function into a Runnable.</li>
+          <li id="src-11"><a href="https://docs.langchain.com/oss/python/langchain/models" target="_blank" rel="noopener">LangChain: Models</a> — client-side <code>batch</code> and <code>max_concurrency</code>.</li>
+          <li id="src-12"><a href="https://docs.langchain.com/oss/python/langchain/retrieval" target="_blank" rel="noopener">LangChain: Retrieval</a> — 2-step RAG against agentic RAG, and query enhancement.</li>
+          <li id="src-13"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/RunnableSequence" target="_blank" rel="noopener">LangChain reference: RunnableSequence</a> — what the pipe operator builds.</li>
+          <li id="src-14"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/RunnableParallel" target="_blank" rel="noopener">LangChain reference: RunnableParallel</a> — a dict of runnables run on the same input.</li>
+          <li id="src-15"><a href="https://reference.langchain.com/python/langchain-core/runnables/passthrough/RunnablePassthrough" target="_blank" rel="noopener">LangChain reference: RunnablePassthrough</a> — passing the input through unchanged, and <code>.assign</code>.</li>
+          <li id="src-16"><a href="https://reference.langchain.com/python/langchain-classic/chains/llm/LLMChain" target="_blank" rel="noopener">LangChain reference: LLMChain (langchain-classic)</a> — the deprecation notice and the documented port.</li>
+          <li id="src-17"><a href="https://reference.langchain.com/python/langchain-aws/chat_models/bedrock_converse/ChatBedrockConverse" target="_blank" rel="noopener">LangChain reference: ChatBedrockConverse</a> — the Bedrock chat model behind <code>make_model()</code>.</li>
+          <li id="src-18"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html" target="_blank" rel="noopener">Amazon Bedrock: Nova Lite model card</a> — model id, Converse support and limits.</li>
+          <li id="src-19"><a href="https://docs.langchain.com/oss/python/releases/langchain-v1" target="_blank" rel="noopener">LangChain v1 release notes</a> — why legacy code moved out of the core packages.</li>
+          <li id="src-20"><a href="https://reference.langchain.com/python/langchain-classic/chains/sequential/SimpleSequentialChain" target="_blank" rel="noopener">LangChain reference: SimpleSequentialChain (langchain-classic)</a> — the legacy two-step chain.</li>
+          <li id="src-21"><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json" target="_blank" rel="noopener">AWS Price List API: AmazonBedrock, us-east-1</a> — on-demand prices for Nova Lite and Titan Text Embeddings V2.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 10 Day 2</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 2 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Turn a Chroma store into a retriever and explain what k, a metadata filter and MMR change about what it returns</li>
+      <li>Search with a question and model-written rewrites in one batch, keep each document once, and say what that costs</li>
+      <li>Explain the pipe, a dict of runnables and RunnablePassthrough, and when a fixed chain fits</li>
+      <li>Write the one-step and two-step chains with the pipe, and port old LLMChain and SimpleSequentialChain code to them</li>
+      <li>Run the retrieval chain end to end and tell "retrieval missed" from "the answer ignored the context"</li>
+    </ul>
+    <p class="goals-foot">The next page starts from the chain this page finishes.</p>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 3 — Chains & structured output →", href: "day-3-chains-and-structured-output.html" };
+window.DIAGRAM = {
+  title: "Day 2 · from a retriever to a chain that answers",
+  width: 500, height: 520,
+  nodes: [
+    { id:"store", step:0, kind:"example", x:14, y:14, w:472, h:44, label:"THURSDAY'S STORE\n  chroma/ · help_centre · forum", detail:"Two Chroma collections embedded with Titan Text Embeddings V2, cosine distance, opened with open_store(name)." },
+    { id:"retr", step:0, x:24, y:80, w:200, h:56, label:"Retriever\n  str in · list[Document] out\n  k · filter · MMR", detail:"as_retriever(search_kwargs={\"k\": 3}). k defaults to 4; a filter narrows by metadata; MMR trades relevance for variety. A plain retriever always returns k documents." },
+    { id:"multi", step:1, x:276, y:80, w:200, h:56, label:"Multi-query\n  question + 3 rewrites\n  one batch · setdefault", detail:"One model call writes three rewrites; retriever.batch runs four searches; each document is kept once by its id. \"i cant get in\" reaches kb-001 through a rewrite." },
+    { id:"pipe", step:2, x:24, y:164, w:200, h:56, label:"LCEL\n  a | b = RunnableSequence\n  dict = RunnableParallel", detail:"Every step is a Runnable with invoke, batch and stream. The output of one step is the input of the next; RunnablePassthrough carries the question beside the context." },
+    { id:"fixed", step:2, x:276, y:164, w:200, h:56, label:"Fixed chain\n  2-step RAG\n  calls known and capped", detail:"High control, low flexibility, fast. Agentic RAG, where a model chooses steps, comes later this week." },
+    { id:"one", step:3, x:24, y:248, w:200, h:56, label:"One-step chain\n  prompt | model | parser\n  (what LLMChain did)", detail:"make_chain() returns a plain string. make_rag_chain() feeds it a context built by multi_query_retrieve and format_docs." },
+    { id:"two", step:4, x:276, y:248, w:200, h:56, label:"Two steps in a row\n  clean | rag\n  (what SimpleSequentialChain did)", detail:"make_clean_chain() takes {\"message\": ...} and returns a string; make_rag_chain() takes a string. The shapes meet at the seam." },
+    { id:"loop", step:5, x:24, y:332, w:200, h:56, label:"input() loop\n  Customer: ...\n  empty line ends it", detail:"main() builds make_full_chain() once and answers each message alone. Gift cards get \"I do not know\"." },
+    { id:"fail", step:5, x:276, y:332, w:200, h:56, label:"Two failure kinds\n  retrieval missed\n  answer ignored context", detail:"Read the ids multi_query_retrieve returned first. Three Nova Lite calls and four Titan embeddings per message: a fraction of a cent." },
+    { id:"check", step:6, x:24, y:420, w:452, h:44, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:0, from:"store", to:"retr", label:"as_retriever" },
+    { id:"e2", step:1, from:"retr", to:"multi", label:"batch of 4" },
+    { id:"e3", step:2, from:"retr", to:"pipe", label:"a Runnable" },
+    { id:"e4", step:2, from:"pipe", to:"fixed", label:"every step runs" },
+    { id:"e5", step:3, from:"pipe", to:"one", label:"prompt | model | parser" },
+    { id:"e6", step:3, from:"multi", to:"one", label:"context" },
+    { id:"e7", step:4, from:"one", to:"two", label:"string in" },
+    { id:"e8", step:5, from:"two", to:"loop", label:"make_full_chain" },
+    { id:"e9", step:5, from:"loop", to:"fail", label:"check the ids" },
+    { id:"e10", step:6, from:"loop", to:"check", dir:"-" },
+    { id:"e11", step:6, from:"fail", to:"check", dir:"-" }
+  ],
+  captions: [
+    "A retriever wraps Monday's store: a question in, a list of documents out, shaped by k, a filter or MMR. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "Multi-query has a model reword the question three times, searches with all four in one batch and keeps each document once.",
+    "Every step is a Runnable: the pipe joins them in sequence, a dict runs them side by side, and the passthrough carries the question.",
+    "The one-step chain is prompt, model and parser; fed by retrieval through a dict, it answers from the help-centre articles.",
+    "Two chains in a row: the cleaning chain's question is the retrieval chain's input, because the shapes meet at the seam.",
+    "End to end: clean, rewrite, retrieve, format, answer, in a loop; when an answer is wrong, the retrieved ids say where.",
+    "You can now explain retrievers, multi-query retrieval, LCEL chains and the retrieval chain, and port the old chain classes."
+  ]
+};
+window.QUIZ = {
+  id: "w09-d5",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "What does retriever.invoke(\"my money has not come back\") return?",
+      options: ["A string answer written by the model", "A list of Document objects", "A dict with context and question keys", "A list of embedding vectors"], answer: 1,
+      explain: "A retriever takes a string and returns a list of Documents. On the help-centre store with k=3 that was kb-012, kb-029 and kb-011." },
+    { type: "tf", stem: "A plain similarity retriever with k=3 returns an empty list when no article in the store is relevant.", answer: false,
+      explain: "A plain retriever always returns k documents; banana bread still got three articles. Only a similarity_score_threshold retriever can return an empty list." },
+    { type: "mcq", stem: "Which of these share the Runnable interface (invoke, batch, stream)? Select all that apply.",
+      options: ["A retriever", "A chat prompt template", "StrOutputParser()", "A plain Python list of query strings"], answer: [0, 1, 2],
+      explain: "Prompts, models, parsers, retrievers and whole chains are all Runnables. A list of strings is data: it is what you pass to retriever.batch, not a step in the chain." },
+    { type: "match", stem: "Match each LangChain piece to what it does.",
+      pairs: [
+        { l: "RunnableSequence", r: "built by the pipe: the output of one step is the input of the next" },
+        { l: "RunnableParallel", r: "what a dict becomes in a chain: every value gets the same input" },
+        { l: "RunnablePassthrough", r: "returns its input unchanged, carrying the question forward" },
+        { l: "RunnableLambda", r: "wraps a plain Python function so it can sit in a pipe" }
+      ],
+      explain: "The pipe builds a sequence, a dict becomes a parallel step, the passthrough is the identity, and RunnableLambda turns a function such as split_lines into a Runnable." },
+    { type: "scq", stem: "On langchain 1.5.2, old code runs from langchain.chains import LLMChain. What happens, and what is the current form?",
+      options: ["It works unchanged; LLMChain is still in langchain", "It raises ModuleNotFoundError; write prompt | model | StrOutputParser()", "It prints a warning; switch to SimpleSequentialChain", "It raises ImportError; install an older Python"], answer: 1,
+      explain: "Version 1 moved legacy chains to langchain-classic, so the import fails with No module named 'langchain.chains'. The documented port is prompt | model | StrOutputParser(), which returns a plain string." },
+    { type: "open", stem: "In two or three sentences: why does make_clean_chain() | make_rag_chain() work with no glue code, and how many Nova Lite calls does one customer message make?",
+      hint: "What each chain takes and returns, then count the model calls.",
+      model: "make_clean_chain() takes a dict with a message and returns one clear question as a string, and make_rag_chain() takes a question string, so the output of the first is exactly the input of the second. One message makes three Nova Lite calls: the cleaning step, the rewriter and the answer, plus four Titan embeddings for the searches." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

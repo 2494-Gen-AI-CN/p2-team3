@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w04d3">
+<title>W4·D3 — Data warehousing &amp; BigQuery | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Data warehousing &amp; BigQuery: from the desk's tables to a staging dataset</h1>
+        <div class="meta">
+          <span><b>Week 4</b> · Day 3</span>
+          <span>Wed Nov 4, 2026</span>
+          <span>Data fundamentals, cloud concepts, data warehousing, ETL/ELT</span>
+          <span><b>~43 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-10-30 · python 3.15 · bigquery-googlesql current · mysql 9.7</span>
+          <span class="exit"><a href="../../exit-criteria/qc-3-data-and-gen-ai-fundamentals.html#w04d3">Exit criteria</a></span>
+        </div>
+        <p class="summary">This page assumes Tuesday's file formats, CSV and JSON among them, and the ticket desk's MySQL
+        tables from week 3. It teaches why teams copy operational data into a warehouse: OLTP against OLAP, the layers
+        from source to consumer, lakes, operational data stores, data marts, the vendors, and the data quality problems
+        cleansing fixes. It then follows the desk's tables out of MySQL into files and into BigQuery staging tables, with
+        datasets, schemas, loads, IAM, window functions, recursion and nested fields. Afterwards you can answer the
+        interview questions on each and run the matching commands yourself.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Warehousing</div>
+        <h2>What a data warehouse is, and OLTP against OLAP</h2>
+        <p>The ticket desk's MySQL database is good at the job it was built for: opening, assigning and closing tickets
+        one at a time. This step explains why teams copy that data somewhere else before they analyse it.</p>
+        <h3>Why not report straight from production</h3>
+        <p>A data warehouse is a store of historical data built for analysis. It is fed from the operational systems a
+        business runs on, and it integrates data from several of them into one consistent
+        model.<sup class="cite"><a href="#src-1">1</a></sup> A company with a ticket desk, a billing system and a sales system
+        has three databases with three ideas of what a "customer" is. The warehouse is where they agree.</p>
+        <p>The other reason is load. Analytical queries run against the transactional database compete with the writes
+        it exists to serve.<sup class="cite"><a href="#src-2">2</a></sup> A report that scans every ticket from the last
+        quarter holds resources that an agent closing a ticket needs at the same moment. Copying the data to a second
+        system lets each one do one job well.</p>
+        <p>Textbooks describe a warehouse with four words, and interviewers like to hear them:</p>
+        <ul>
+          <li>subject-oriented: organised around business subjects such as tickets and customers, not around one application's screens</li>
+          <li>integrated: one consistent model built from several sources</li>
+          <li>time-variant: every row belongs to a point in time, so you can ask how things looked last month</li>
+          <li>non-volatile: data is mostly appended, not updated in place, so history is kept<sup class="cite"><a href="#src-1">1</a></sup></li>
+        </ul>
+        <p>The limit is freshness. A warehouse holds a copy that is only as current as its last load, so it is the wrong
+        place to ask "what is ticket 4's status right now".<sup class="cite"><a href="#src-1">1</a></sup> You recognise
+        the pattern in a codebase as a nightly job that copies tables into a separate database, with a dashboard that
+        reads the copy and never production. That dashboard, and the business intelligence reports beside it, are the
+        consumers a warehouse exists to serve.</p>
+        <h3>OLTP and OLAP compared</h3>
+        <p>OLTP stands for online transaction processing and OLAP for online analytical processing. OLTP systems run many
+        short read and write transactions on current data. OLAP systems run fewer, larger, read-mostly queries that scan
+        and aggregate history.<sup class="cite"><a href="#src-2">2</a></sup> The desk's two kinds of question show the
+        difference.</p>
+<pre><code>-- OLTP: one ticket, found by its key
+SELECT status
+FROM tickets
+WHERE ticket_id = 4;</code></pre>
+<pre class="out">+----------+
+| status   |
++----------+
+| assigned |
++----------+</pre>
+<pre><code>-- OLAP: every ticket, grouped and counted
+SELECT priority, COUNT(*) AS tickets
+FROM tickets
+GROUP BY priority
+ORDER BY priority;</code></pre>
+<pre class="out">+----------+---------+
+| priority | tickets |
++----------+---------+
+| high     |       2 |
+| low      |       1 |
+| normal   |       3 |
++----------+---------+</pre>
+        <p>Both run on the desk's six tickets in an instant. The first stays fast with a million tickets, because the
+        primary key leads straight to one row. The second has to read every row it groups, so its cost grows with the
+        history. That is the OLAP shape: <code>GROUP BY priority</code> over a quarter of rows, where OLTP is
+        <code>WHERE ticket_id = 4</code>.</p>
+        <table>
+          <thead><tr><th>Aspect</th><th>OLTP (the desk's MySQL)</th><th>OLAP (a warehouse such as BigQuery)</th></tr></thead>
+          <tbody>
+            <tr><td>Workload</td><td>many small reads and writes</td><td>few large reads, loads in batches</td></tr>
+            <tr><td>Query shape</td><td>one row by its key</td><td>scans and aggregates many rows</td></tr>
+            <tr><td>Schema</td><td>normalised, each fact stored once</td><td>denormalised for fewer joins</td></tr>
+            <tr><td>Users</td><td>many concurrent application users</td><td>analysts and BI tools</td></tr>
+            <tr><td>Freshness</td><td>current to the last commit</td><td>historical, as of the last load</td></tr>
+          </tbody>
+        </table>
+        <p>The rows follow the AWS comparison of OLTP and OLAP.<sup class="cite"><a href="#src-3">3</a></sup>
+        BigQuery is an OLAP system and is not built for high-rate single-row
+        updates.<sup class="cite"><a href="#src-2">2</a></sup> One system cannot be tuned for both workloads at once,
+        which is why teams copy data into a second store.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <div class="ix-predict" data-q="An agent's screen shows ticket 4's status, and a manager's dashboard shows average hours to close per priority for last quarter. Which reads the desk's MySQL and which reads the warehouse?" data-a="The agent's screen reads MySQL: one row, by key, and it must be current. The dashboard reads the warehouse: it scans a quarter of history, and a copy from last night is fresh enough."></div>
+        <h3>Row storage and column storage</h3>
+        <p>The follow-up question is usually about storage. A row store such as MySQL keeps each row's columns together on
+        disk, which suits fetching or changing one whole record. A column store keeps each column's values together, which
+        suits scanning a few columns across millions of rows. BigQuery stores table data in a columnar format called
+        Capacitor, so a query reads only the columns it names.<sup class="cite"><a href="#src-4">4</a></sup> The grouping
+        query above would read the <code>priority</code> column and nothing else.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A warehouse is an integrated, historical copy of operational data, built for analysis.</li>
+          <li>OLTP serves many small current transactions; OLAP serves few large scans of history.</li>
+          <li>A warehouse is only as fresh as its last load.</li>
+          <li>Column stores read only the columns a query names.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>OLTP is the transactional side: lots of small reads and writes on current data, a normalised schema, and
+          many application users at once, like a ticket desk updating one ticket. OLAP is the analytical side: fewer,
+          bigger queries that scan and aggregate history for analysts and dashboards, usually on a denormalised schema.</p>
+          <p>I wouldn't report straight from production because those big scans compete with the writes the
+          application needs. A warehouse integrates the sources into one model and keeps history, and the trade-off is
+          that it's only as fresh as its last load.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Architecture</div>
+        <h2>Warehouse architecture, data lakes, the ODS and data marts</h2>
+        <p>This step draws the warehouse pipeline left to right, then places a lake, an ODS and marts beside it.</p>
+        <h3>The layers from source to consumer</h3>
+        <p>The typical flow has six parts.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <ol>
+          <li>Sources: the operational databases and files, such as the desk's MySQL tables.</li>
+          <li>Extract: a job that reads each source and writes what it read somewhere the warehouse can reach.</li>
+          <li>Staging: the extracts held as they arrived, before cleansing and conforming.</li>
+          <li>The warehouse: cleansed, integrated, modelled tables that keep history.</li>
+          <li>Data marts: subject-focused slices of the warehouse for one team.</li>
+          <li>Consumers: BI dashboards, reports and machine-learning jobs.</li>
+        </ol>
+        <p>Across every layer, metadata in a data catalogue records what each table means. Staging keeps the
+        raw extract apart from the modelled tables. If a cleansing rule turns out to be wrong, the staged rows
+        are still there to rebuild from, and nobody has to extract from production
+        again.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>Each added layer adds latency and something to maintain. Small teams therefore collapse staging, warehouse
+        and marts into separate datasets inside one system.<sup class="cite"><a href="#src-1">1</a></sup> In BigQuery the
+        dataset is the unit that groups and secures tables,<sup class="cite"><a href="#src-5">5</a></sup> so you will
+        often see one project holding datasets named <code>raw</code>, <code>staging</code>, <code>dw</code> and
+        <code>mart_support</code>. The desk follows that pattern with two datasets: <code>desk_raw</code> for the staged
+        extracts and <code>desk_dw</code> for the modelled warehouse.</p>
+        <h3>Data warehouse against data lake</h3>
+        <p>A data lake keeps raw data in its original format and applies a schema only when the data is read. A
+        warehouse applies a schema when the data is loaded.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <table>
+          <thead><tr><th>Aspect</th><th>Data lake</th><th>Data warehouse</th></tr></thead>
+          <tbody>
+            <tr><td>What it holds</td><td>structured, semi-structured and unstructured files</td><td>structured, modelled tables</td></tr>
+            <tr><td>Schema</td><td>applied on read</td><td>applied on write</td></tr>
+            <tr><td>Strength</td><td>cheap, flexible, keeps everything</td><td>reliable, fast to query, consistent</td></tr>
+            <tr><td>Cost of the strength</td><td>without governance it becomes unusable</td><td>needs modelling before the load</td></tr>
+          </tbody>
+        </table>
+        <p>The table's rows come from Google's comparison of the two.<sup class="cite"><a href="#src-6">6</a></sup> A lake
+        that nobody catalogues or cleans is called a data swamp.
+        You recognise a lake as a storage bucket full of CSV, JSON and Parquet files with no table definitions, and a
+        warehouse as typed tables you query by name.</p>
+        <p>The desk's raw staging dataset plays a small lake's role beside the modelled warehouse
+        dataset.<sup class="cite"><a href="#src-5">5</a></sup> A lakehouse, a name worth knowing, adds warehouse
+        features on top of lake storage.</p>
+        <h3>Operational data store</h3>
+        <p>An operational data store, or ODS, sits between the operational sources and the warehouse. It gives a
+        near-real-time view of current operations for day-to-day reporting, and it can feed the
+        warehouse.<sup class="cite"><a href="#src-7">7</a></sup> It is often fed by replicating each change from the
+        source.</p>
+        <p>The difference from a warehouse is history. An ODS holds current operational data, while a warehouse or mart
+        holds historical data for analysis.<sup class="cite"><a href="#src-7">7</a></sup> So the ODS can answer "which
+        high-priority tickets are open across all our products right now" without touching production, and it cannot
+        answer "how has time to close changed since last year".</p>
+        <h3>Data marts: dependent, independent and hybrid</h3>
+        <p>A data mart is a subject-focused subset of data for one business unit, narrower than the enterprise-wide
+        warehouse.<sup class="cite"><a href="#src-7">7</a></sup> The desk's support managers might get a
+        <code>mart_support</code> dataset holding only tickets, agents and response times.</p>
+        <ul>
+          <li>A dependent mart is filled from a subset of the central warehouse, and fails if the warehouse fails.</li>
+          <li>An independent mart reads its own sources with no warehouse behind it.</li>
+          <li>A hybrid mart reads from both.<sup class="cite"><a href="#src-7">7</a></sup></li>
+        </ul>
+        <p>Dependent marts keep numbers consistent, because every team's "average hours to close" comes from the same
+        warehouse table, but they wait on the warehouse. Independent marts are quick to set up and harder to manage, and
+        they drift into separate definitions of the same metric.<sup class="cite"><a href="#src-7">7</a></sup> Choose
+        dependent when a warehouse exists and consistency matters, and independent when one team needs answers before any
+        warehouse is built.</p>
+        <p>A mart is also an access-control tool. A BigQuery dataset can be shared read-only, so one team sees only its
+        mart.<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Data flows from sources through extract and staging into the warehouse, then marts, then consumers.</li>
+          <li>A lake applies its schema on read; a warehouse applies it on write.</li>
+          <li>An ODS is fresh and shallow; a warehouse is historical and staler.</li>
+          <li>Dependent marts read the warehouse; independent marts read their own sources.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A lake stores raw files in any format and applies a schema when someone reads them, so it's cheap and
+          flexible but turns into a swamp without governance. A warehouse stores modelled, typed tables and applies the
+          schema on load, so it's reliable and fast to query but needs the modelling first.</p>
+          <p>The layers go sources, extract, staging, warehouse, marts, consumers. Staging holds the extract as it
+          arrived, a job cleanses it into the warehouse, and marts give one team its slice. An ODS sits beside that as
+          a near-real-time integrated copy for day-to-day reports, without the history.</p>
+          <p>A data mart is a subject-focused subset for one team. A dependent mart is built from the warehouse, so its
+          numbers match everyone else's; an independent mart reads sources directly, which is quick to set up but drifts
+          into its own definitions. I'd pick dependent when a warehouse exists and consistency matters, and independent
+          when one team needs answers before there is a warehouse.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Vendors</div>
+        <h2>Data store vendors: cloud against on-premises</h2>
+        <p>An interviewer will expect you to name a few products and to compare running a warehouse yourself with renting
+        one from a cloud provider.</p>
+        <h3>Who sells a warehouse</h3>
+        <p>The vendors split into two groups: software you install and run on your own machines, and services a cloud
+        provider runs for you.</p>
+        <table>
+          <thead><tr><th>Product</th><th>Where it runs</th><th>Who maintains it</th></tr></thead>
+          <tbody>
+            <tr><td>Teradata</td><td>on-premises, a long-standing warehouse vendor</td><td>the owner</td></tr>
+            <tr><td>Oracle Database</td><td>self-managed, with its own data warehousing guide</td><td>the owner</td></tr>
+            <tr><td>SQL Server</td><td>the owner's own Windows or Linux machines</td><td>the owner</td></tr>
+            <tr><td>BigQuery</td><td>Google Cloud, serverless</td><td>Google</td></tr>
+            <tr><td>Snowflake</td><td>a cloud data platform</td><td>Snowflake, as a managed service</td></tr>
+            <tr><td>Amazon Redshift</td><td>AWS</td><td>AWS, as a managed warehouse</td></tr>
+            <tr><td>Azure Synapse Analytics</td><td>Microsoft Azure, with a dedicated SQL pool warehouse</td><td>Microsoft</td></tr>
+            <tr><td>Databricks</td><td>the cloud, warehousing on a lakehouse</td><td>Databricks</td></tr>
+          </tbody>
+        </table>
+        <p>Each row rests on the vendor's own documentation.<sup class="cite"><a href="#src-9">9</a></sup><sup class="cite"><a href="#src-10">10</a></sup><sup class="cite"><a href="#src-11">11</a></sup><sup class="cite"><a href="#src-12">12</a></sup><sup class="cite"><a href="#src-13">13</a></sup><sup class="cite"><a href="#src-14">14</a></sup>
+        Teradata, Oracle and SQL Server run on hardware the owner buys and maintains. BigQuery, Snowflake, Redshift,
+        Synapse and Databricks are run by a cloud provider.</p>
+        <p>You often recognise the vendor from a connection setting before you read any SQL. These are the host shapes
+        to look for:</p>
+<pre><code>desk-&lt;id&gt;.desk_raw.tickets
+&lt;account&gt;.snowflakecomputing.com
+&lt;cluster&gt;...redshift.amazonaws.com
+&lt;workspace&gt;.sql.azuresynapse.net</code></pre>
+        <p>The first line is a BigQuery table name, project then dataset then table, which is how BigQuery code names
+        its data. The other three are hostnames in a configuration file or a connection string, for Snowflake,
+        Redshift and Synapse in that order.</p>
+        <h3>Scalability, cost and maintenance</h3>
+        <p>Cloud data warehouses scale storage and compute on demand, bill by use, and are maintained by the provider.
+        On-premises warehouses need hardware bought up front, sized for peak load and maintained by the
+        owner.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <table>
+          <thead><tr><th>Concern</th><th>On-premises</th><th>Cloud</th></tr></thead>
+          <tbody>
+            <tr><td>Scalability</td><td>fixed capacity; growing means buying more machines</td><td>elastic; capacity grows and shrinks with demand</td></tr>
+            <tr><td>Cost</td><td>capital cost up front, paid whether or not it is used</td><td>pay-per-use; a careless query costs money</td></tr>
+            <tr><td>Maintenance</td><td>your team patches, backs up and upgrades</td><td>the vendor patches, backs up and upgrades</td></tr>
+            <tr><td>Other concerns</td><td>data never leaves your building</td><td>egress charges and lock-in to one vendor</td></tr>
+          </tbody>
+        </table>
+        <p>The comparison follows Google's warehouse overview.<sup class="cite"><a href="#src-1">1</a></sup> Neither side
+        wins outright. A company with steady load, its own data centre and strict rules about where data lives can
+        reasonably stay on-premises. A team that wants to start this week with no hardware chooses the cloud.</p>
+        <h3>Managed, self-hosted and serverless</h3>
+        <p>Underneath the vendor names sits one decision: who patches, scales and backs up the system. Self-hosted means
+        your team does. Managed means the vendor does it while you still choose a size, such as a number of nodes in a
+        cluster.</p>
+        <p>Serverless goes one step further. BigQuery has no cluster to size, provision or
+        patch,<sup class="cite"><a href="#src-2">2</a></sup> so the first thing you do with it is create a dataset, not a
+        machine. The trade-off of serverless is control: you cannot tune the hardware, and the bill follows what your
+        queries read.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Teradata, Oracle and SQL Server are on-premises names; BigQuery, Snowflake, Redshift and Synapse are cloud ones.</li>
+          <li>On-premises means capital cost, fixed capacity and your own maintenance.</li>
+          <li>Cloud means pay-per-use, elastic capacity, vendor maintenance, and egress and lock-in concerns.</li>
+          <li>Serverless means no cluster to size or patch at all.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Cloud warehouses like BigQuery, Snowflake and Redshift scale on demand, bill by use and are maintained by
+          the provider. On-premises ones like Teradata or SQL Server need hardware bought up front for peak load, and my
+          own team patches and backs them up. The cloud's catches are egress costs and lock-in; on-premises keeps the
+          data in the building.</p>
+          <p>Serverless, for BigQuery, means there's no cluster at all. I create datasets and run queries, and I'm billed
+          for what the queries read and what I store.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Data quality</div>
+        <h2>Data quality problems and cleansing</h2>
+        <p>If the same event is counted twice, every report built on it is wrong, so the pipeline checks rows before
+        they reach the modelled tables.</p>
+        <h3>The common problems</h3>
+        <p>Data quality problems fall into a handful of kinds, and each has a standard
+        fix.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <table>
+          <thead><tr><th>Problem</th><th>Example on the desk</th><th>Cleansing step</th></tr></thead>
+          <tbody>
+            <tr><td>Missing values</td><td>a customer row with no country</td><td>fill with a stated default, or reject the row</td></tr>
+            <tr><td>Duplicates</td><td>the same <code>assigned</code> event recorded twice</td><td>deduplicate on a business key</td></tr>
+            <tr><td>Invalid values</td><td>an event whose kind is <code>closd</code></td><td>validate against the allowed values</td></tr>
+            <tr><td>Inconsistent formats</td><td>dates written two different ways</td><td>standardise to one format</td></tr>
+            <tr><td>Inconsistent timestamps</td><td>an event dated before its ticket opened</td><td>check the order against the parent row</td></tr>
+          </tbody>
+        </table>
+        <p>Cleansing happens after the extract and before the load into the modelled
+        layer.<sup class="cite"><a href="#src-1">1</a></sup> Staging keeps the rows as they arrived, and the cleansing
+        step decides what goes on into the warehouse. A business key is the set of columns that identify one real-world
+        thing. For a ticket event it is the ticket, the kind and the time, not the auto-increment <code>event_id</code>,
+        which differs between two copies of the same event.</p>
+        <h3>Profiling before deciding</h3>
+        <p>Before writing any rule, look at the data. Profiling means counting nulls, distinct values and ranges per
+        column. A one-line profile of the desk's event kinds, run against MySQL, already shows a problem:</p>
+<pre><code>SELECT kind, COUNT(*) AS events
+FROM ticket_events
+GROUP BY kind
+ORDER BY kind;</code></pre>
+<pre class="out">+----------+--------+
+| kind     | events |
++----------+--------+
+| assigned |      4 |
+| closd    |      1 |
+| closed   |      3 |
+| open     |      6 |
++----------+--------+</pre>
+        <p>The desk's history has 14 events, and the trigger from week 3 only ever writes <code>open</code>,
+        <code>assigned</code> or <code>closed</code>. A fourth spelling is a typo that arrived from somewhere other than
+        the trigger.</p>
+        <h3>Finding bad rows with queries</h3>
+        <p>Each problem has a finding query. These list the bad rows and change nothing; removing or rejecting them is a
+        separate, later step.</p>
+<pre><code>-- invalid values: a kind outside the allowed list
+SELECT event_id, ticket_id, kind
+FROM ticket_events
+WHERE kind NOT IN ('open', 'assigned', 'closed');</code></pre>
+<pre class="out">+----------+-----------+-------+
+| event_id | ticket_id | kind  |
++----------+-----------+-------+
+|        8 |         2 | closd |
++----------+-----------+-------+</pre>
+<pre><code>-- duplicates: the same business key more than once
+SELECT ticket_id, kind, created_at, COUNT(*) AS copies
+FROM ticket_events
+GROUP BY ticket_id, kind, created_at
+HAVING COUNT(*) &gt; 1;</code></pre>
+<pre class="out">+-----------+----------+---------------------+--------+
+| ticket_id | kind     | created_at          | copies |
++-----------+----------+---------------------+--------+
+|         4 | assigned | 2026-10-19 09:00:00 |      2 |
++-----------+----------+---------------------+--------+</pre>
+<pre><code>-- inconsistent timestamps: an event before its ticket opened
+SELECT e.event_id, e.ticket_id, e.created_at, t.opened_at
+FROM ticket_events AS e
+JOIN tickets AS t ON t.ticket_id = e.ticket_id
+WHERE e.created_at &lt; t.opened_at;</code></pre>
+<pre class="out">+----------+-----------+---------------------+---------------------+
+| event_id | ticket_id | created_at          | opened_at           |
++----------+-----------+---------------------+---------------------+
+|       13 |         6 | 2026-10-19 11:00:00 | 2026-10-19 12:00:00 |
++----------+-----------+---------------------+---------------------+</pre>
+        <p>Each of the three queries finds one bad row. The duplicate query reports the key and a count rather than
+        which copy is extra; step 7 shows a window function that names the extra copy by its <code>event_id</code>.</p>
+        <div class="ix-spot" data-snippet="# write the events file, skipping bad kinds&#10;for row in rows:&#10;    if row[&quot;kind&quot;] not in (&quot;open&quot;, &quot;assigned&quot;, &quot;closed&quot;):&#10;        continue&#10;    out.write(json.dumps(row, default=str) + &quot;\n&quot;)" data-q="This extract script 'cleanses' the events while it writes the file. What is wrong with it?" data-a="The bad rows never reach staging and leave no record. Nobody can count them, see what they were or trace the bug that wrote them. The extract should copy every row; cleansing comes later, and a rejected row should keep a reason."></div>
+        <h3>Who decides what a valid row is</h3>
+        <p>Engineers write the rules, but the business owns them. Whether an event an hour before its ticket opened is
+        a clock problem or a real data error is a question for the people who run the desk. Teams write the agreed
+        rules down so a reviewer can check the code against them.</p>
+        <p>Cleansing silently can hide a bug in the source, and dropping rows without a record loses
+        evidence.<sup class="cite"><a href="#src-15">15</a></sup> A good pipeline keeps the rejected rows
+        with a reason, so the count of bad rows becomes a number someone watches.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The common problems are missing values, duplicates, invalid values and inconsistent formats or timestamps.</li>
+          <li>Cleansing runs after the extract and before the load into the modelled layer.</li>
+          <li>Profile the columns first, then write finding queries against agreed rules.</li>
+          <li>Keep rejected rows with a reason instead of dropping them silently.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The usual data quality problems are missing values, duplicates, invalid values and inconsistent formats.
+          The fixes are to fill or reject the nulls, deduplicate on a business key, validate against the allowed values,
+          and standardise the formats. I'd also check timestamps against their parent rows, like an event before its
+          ticket opened.</p>
+          <p>Cleansing happens after the extract, between staging and the warehouse, so the raw rows are still there if
+          a rule is wrong. The business decides what a valid row is, and I'd keep rejected rows with a reason rather than
+          drop them silently.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Extract</div>
+        <h2>Extracting a transactional database into files</h2>
+        <p>The first move of any warehouse pipeline is reading the source. The desk thread does it in Python: read each
+        MySQL table and write it to a file that BigQuery can load.</p>
+        <h3>Why the extract lands as files</h3>
+        <p>An extract could write straight into the warehouse, and many tools do. Writing files first has three
+        advantages for a team learning the pattern:</p>
+        <ul>
+          <li>The extract and the load are separate steps, so a failed load does not mean reading production again.</li>
+          <li>The files are something you can open and read, which makes the first debugging session short.</li>
+          <li>The extract needs no cloud credentials at all; only the load does.</li>
+        </ul>
+        <p>The extract also changes nothing. The desk's three bad events from step 4 go out exactly as MySQL holds them,
+        because staging is meant to hold rows as they arrived.<sup class="cite"><a href="#src-1">1</a></sup> A full
+        extract reads every row each time. Friday's page covers reading only what changed since the last run.</p>
+        <p>Order matters when tables refer to each other. Extracting parents before children (priorities, customers and
+        agents before tickets, tickets before events) means a reader of the files never meets a ticket whose customer has
+        not been written yet. The extract folder holds real customer data, so it goes in <code>.gitignore</code> and never
+        reaches a public repository.</p>
+        <h3>CSV for flat rows, JSON lines for text</h3>
+        <p>BigQuery's CSV loader can skip a header row with <code>--skip_leading_rows</code>, and its
+        <code>--source_format</code> flag names either <code>CSV</code> or
+        <code>NEWLINE_DELIMITED_JSON</code>.<sup class="cite"><a href="#src-16">16</a></sup> Newline-delimited JSON, often
+        called JSON lines, is one complete JSON object per line. The desk uses CSV for the four flat tables and JSON lines
+        for the events, whose notes such as <code>was open, agent none</code> contain commas.</p>
+        <p>This example builds two rows by hand, shaped like what the MySQL connector returns, and writes them the way the
+        extract does. It uses the <code>csv</code> module's <code>DictWriter</code> for the table rows and week 2's
+        <code>json.dumps</code> for the event. The <code>sys</code> module's <code>sys.stdout</code> is the screen, so
+        <code>DictWriter</code> writes there instead of to a file and you can see every character.</p>
+<pre><code>import csv
+import json
+import sys
+from datetime import datetime
+
+rows = [
+    {"ticket_id": 1, "priority": "high", "opened_at": datetime(2026, 10, 18, 8, 0),
+     "closed_at": datetime(2026, 10, 18, 11, 0)},
+    {"ticket_id": 4, "priority": "high", "opened_at": datetime(2026, 10, 19, 8, 0),
+     "closed_at": None},
+]
+writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]))
+writer.writeheader()
+writer.writerows(rows)
+event = {"event_id": 8, "ticket_id": 2, "kind": "closd", "note": "was open, agent none",
+         "created_at": datetime(2026, 10, 18, 18, 0)}
+print(json.dumps(event, default=str))</code></pre>
+<pre class="out">ticket_id,priority,opened_at,closed_at
+1,high,2026-10-18 08:00:00,2026-10-18 11:00:00
+4,high,2026-10-19 08:00:00,
+{"event_id": 8, "ticket_id": 2, "kind": "closd", "note": "was open, agent none", "created_at": "2026-10-18 18:00:00"}</pre>
+        <p>Read the output for the conventions the load will rely on. The header row carries the MySQL column names. The
+        missing <code>closed_at</code> of the open ticket is an empty field. Dates come out as
+        <code>YYYY-MM-DD HH:MM:SS</code>, which is how a DATETIME column reads them. In the JSON line,
+        <code>default=str</code> turns the <code>datetime</code> into the same text, since JSON has no date type, and the
+        commas in the note need no quoting.</p>
+        <p>A real extract writes the same lines to one file per table instead of to the screen. A money column such as a
+        customer's monthly fee should come out as <code>49.00</code>, with both decimal places, so nothing is rounded on
+        the way.</p>
+        <h3>What the loader will make of the files</h3>
+        <p>A file carries text, not types. When BigQuery loads a file with autodetect, it guesses each column's type from a
+        sample of the file and can guess wrongly; a custom schema fixes the
+        types.<sup class="cite"><a href="#src-17">17</a></sup> So the extract keeps one consistent format per type, and step 6 loads every staging table with a schema written out by hand.</p>
+        <p>You recognise an extract in someone else's repository as a script with a list of table names, a loop that
+        reads each one, and an <code>exports/</code> or <code>landing/</code> folder that is ignored by Git.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Writing the extract to files keeps extracting and loading as separate, rerunnable steps.</li>
+          <li>The extract copies rows as they are; bad rows go to staging untouched.</li>
+          <li>CSV suits flat tables; JSON lines suits text full of commas.</li>
+          <li>One consistent format per type helps the loader, but only a schema fixes the types.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The extract reads each source table and lands it somewhere the warehouse can load from, usually files or a
+          staging area. I keep it dumb on purpose: it copies rows as they are, parents before children, and leaves
+          cleansing to a later step, so the raw data is always there to rebuild from.</p>
+          <p>For formats I'd use CSV with a header for flat tables and newline-delimited JSON when a column holds free
+          text with commas. Either way I load with an explicit schema instead of trusting type detection.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">BigQuery</div>
+        <h2>BigQuery: architecture, datasets, tables and loads</h2>
+        <h3>How BigQuery runs a query</h3>
+        <p>BigQuery separates storage from compute. Each scales on its own, with no cluster to
+        size.<sup class="cite"><a href="#src-2">2</a></sup> Tables sit in the columnar Capacitor
+        format.<sup class="cite"><a href="#src-4">4</a></sup> When a query arrives, the Dremel engine splits it into a
+        tree of stages and schedules them over slots, reading only the columns it
+        needs.<sup class="cite"><a href="#src-18">18</a></sup></p>
+        <p>A slot is BigQuery's unit of computational capacity for running a
+        query.<sup class="cite"><a href="#src-18">18</a></sup></p>
+        <p>On-demand pricing bills by bytes processed, and a dry run reports those bytes without running the
+        query.<sup class="cite"><a href="#src-19">19</a></sup> The console shows the same estimate beside the Run button
+        as "This query will process X MB". Because storage is columnar, <code>SELECT *</code> over a wide table costs more
+        than naming two columns.<sup class="cite"><a href="#src-19">19</a></sup></p>
+        <p>Each learner works in a free sandbox project. It needs no billing account and gives 10 GB of storage and 1 TB
+        of query processing a month, with a 60-day default table
+        expiration.<sup class="cite"><a href="#src-20">20</a></sup> It does not support DML (INSERT, UPDATE, DELETE),
+        streaming inserts or the Data Transfer Service,<sup class="cite"><a href="#src-20">20</a></sup> so tables are
+        written by loads and DDL only.</p>
+        <h3>Creating datasets</h3>
+        <p>A dataset is the top-level container that groups tables and views inside a project. It carries a location and
+        a default table expiration.<sup class="cite"><a href="#src-5">5</a></sup> A table's full name is
+        <code>project.dataset.table</code>, so the desk's staged tickets live at <code>desk-&lt;id&gt;.desk_raw.tickets</code>.</p>
+<pre><code>bq mk --dataset --location=northamerica-northeast2 --default_table_expiration=2592000 desk_raw
+bq show desk_raw</code></pre>
+        <p>The first command prints a one-line confirmation, and the second shows the dataset's location and default
+        expiration. <code>bq mk --dataset</code> creates the dataset, and
+        <code>--default_table_expiration</code> is given in seconds.<sup class="cite"><a href="#src-21">21</a></sup> 2592000
+        seconds is 30 days, and it applies to tables created later.<sup class="cite"><a href="#src-22">22</a></sup> A table
+        that sets its own expiration overrides the dataset default.<sup class="cite"><a href="#src-22">22</a></sup></p>
+        <p><code>northamerica-northeast2</code> is the Toronto
+        region.<sup class="cite"><a href="#src-23">23</a></sup> A dataset's location is fixed at creation, and a query can
+        only join tables whose datasets share a location.<sup class="cite"><a href="#src-23">23</a></sup> So name the
+        location once and use it for every dataset. The console's Create dataset dialog asks for the same ID, location
+        and expiration.</p>
+        <h3>Create and use tables</h3>
+        <p>GoogleSQL types map closely onto the MySQL types of week 3.<sup class="cite"><a href="#src-24">24</a></sup> In
+        GoogleSQL, <code>INTEGER</code> is an alias of <code>INT64</code>, and the schema file below uses
+        it.<sup class="cite"><a href="#src-24">24</a></sup></p>
+        <table>
+          <thead><tr><th>MySQL</th><th>GoogleSQL</th><th>A desk column</th></tr></thead>
+          <tbody>
+            <tr><td>INT</td><td>INT64</td><td>ticket_id</td></tr>
+            <tr><td>VARCHAR</td><td>STRING</td><td>title</td></tr>
+            <tr><td>DECIMAL</td><td>NUMERIC</td><td>monthly_fee</td></tr>
+            <tr><td>DATETIME</td><td>DATETIME</td><td>opened_at</td></tr>
+            <tr><td>TIMESTAMP</td><td>TIMESTAMP</td><td>a moment in UTC</td></tr>
+          </tbody>
+        </table>
+        <p>A JSON schema file for <code>bq load</code> is a list of objects with a name, a type and a
+        mode.<sup class="cite"><a href="#src-17">17</a></sup> This one describes the staged events:</p>
+<pre><code>[
+  {"name": "event_id", "type": "INTEGER", "mode": "REQUIRED"},
+  {"name": "ticket_id", "type": "INTEGER", "mode": "REQUIRED"},
+  {"name": "kind", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "note", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "created_at", "type": "DATETIME", "mode": "REQUIRED"}
+]</code></pre>
+        <p>The file prints nothing; <code>bq load</code> reads it as its last argument. A file reaches a table in one of
+        three ways:<sup class="cite"><a href="#src-16">16</a></sup></p>
+        <ul>
+          <li>The console's upload form, for a one-off file you are exploring.</li>
+          <li><code>bq load</code> on the command line, for a step you script and keep in Git.</li>
+          <li>A load job submitted from code, for a pipeline that loads on every run.</li>
+        </ul>
+<pre><code>bq load --replace --source_format=NEWLINE_DELIMITED_JSON desk_raw.ticket_events ticket_events.jsonl ticket_events.json
+bq load --replace --source_format=CSV --skip_leading_rows=1 desk_raw.customers customers.csv customer_id:INTEGER,name:STRING,email:STRING,country:STRING,monthly_fee:NUMERIC
+bq show --schema desk_raw.customers</code></pre>
+        <p>Each load reports a finished job, and the last line prints the schema as one JSON list in which
+        <code>monthly_fee</code> is <code>NUMERIC</code>. <code>--replace</code> overwrites the table, and a schema is given
+        inline or as a file.<sup class="cite"><a href="#src-16">16</a></sup> Uploaded with Auto detect instead, the same
+        CSV can arrive with <code>monthly_fee</code> as <code>FLOAT</code>; only a schema fixes
+        that.<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <h3>Changing a schema and an expiration</h3>
+        <p>Adding a column and relaxing a column's mode are allowed. Most other type changes need a copy of the table, or
+        <code>ALTER COLUMN ... SET DATA TYPE</code> for a permitted
+        widening.<sup class="cite"><a href="#src-25">25</a></sup> A table's expiration is changed with
+        <code>ALTER TABLE ... SET OPTIONS</code>.<sup class="cite"><a href="#src-26">26</a></sup> These run in the
+        console's query editor on a scratch table:</p>
+<pre><code>CREATE TABLE desk_raw.scratch_notes (note_id INT64, score INT64);
+ALTER TABLE desk_raw.scratch_notes ADD COLUMN body STRING;
+ALTER TABLE desk_raw.scratch_notes ALTER COLUMN score SET DATA TYPE NUMERIC;
+ALTER TABLE desk_raw.scratch_notes SET OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 1 DAY));
+DROP TABLE desk_raw.scratch_notes;</code></pre>
+        <p>Each statement reports what it changed and touches no rows.
+        <code>TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)</code> means "this time tomorrow". The change from INT64 to
+        NUMERIC is one of the permitted widenings.<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <h3>Sharing with IAM, and the console beside bq</h3>
+        <p>Access is granted with IAM roles such as BigQuery Data Viewer, Data Editor and Data Owner, on a dataset or on a
+        single table.<sup class="cite"><a href="#src-8">8</a></sup> In the console, a dataset's Share menu leads to Manage
+        permissions and Add principal. A Data Viewer grant then prints as a <code>READER</code> entry with
+        <code>userByEmail</code> in the <code>access</code> list of <code>bq show --format=prettyjson</code>.<sup class="cite"><a href="#src-8">8</a></sup><sup class="cite"><a href="#src-21">21</a></sup></p>
+        <table>
+          <thead><tr><th>Console</th><th>bq</th></tr></thead>
+          <tbody>
+            <tr><td>Create dataset</td><td><code>bq mk --dataset</code></td></tr>
+            <tr><td>Upload a file</td><td><code>bq load</code></td></tr>
+            <tr><td>Schema tab</td><td><code>bq show --schema</code></td></tr>
+            <tr><td>Preview tab</td><td><code>bq head -n</code></td></tr>
+            <tr><td>Share, Manage permissions</td><td>made in the console; read back with <code>bq show --format=prettyjson</code></td></tr>
+          </tbody>
+        </table>
+        <p>The console
+        suits exploring; <code>bq</code> suits anything you will repeat, because a script of commands goes in Git.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Storage and compute scale separately; a query runs as stages over slots.</li>
+          <li>On-demand queries bill by bytes read, so name columns instead of selecting everything.</li>
+          <li>A dataset's location is permanent, and its default expiration is given in seconds.</li>
+          <li>Load with a custom schema; autodetect can guess a money column as FLOAT.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>BigQuery separates storage from compute. Data sits in a columnar format, and when I run a query the engine
+          breaks it into stages and spreads them over slots, which are units of compute. On demand I'm billed for the
+          bytes the query reads, so selecting only the columns I need is the main cost control.</p>
+          <p>A dataset groups tables in a project and sets the location and a default table expiration. The location
+          can't change and joins only work within one location, so I pick it once. On the command line it's bq mk with
+          the location and the expiration in seconds.</p>
+          <p>I can load through the console upload, bq load, or a load job from code. I pass a custom schema, inline or
+          as a JSON file, because autodetect can get types wrong. Schemas can gain columns or widen a type with ALTER
+          TABLE. I create a table by loading it with a schema or with CREATE TABLE and its column list, and I grant
+          BigQuery Data Viewer on a dataset or on a single table when someone needs only one.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">GoogleSQL</div>
+        <h2>BigQuery queries and advanced queries</h2>
+        <p>Once the staging tables are loaded, the desk's data answers SQL in BigQuery. Most of what week 3 taught carries
+        over, and a few additions make analytical questions shorter.</p>
+        <h3>A first GoogleSQL query</h3>
+        <p>GoogleSQL is BigQuery's default standard dialect, and the older legacy SQL is
+        avoided.<sup class="cite"><a href="#src-27">27</a></sup> A table is named with its dataset, and the rest reads like
+        MySQL.</p>
+<pre><code>-- tickets per status
+SELECT
+  status,
+  COUNT(*) AS tickets
+FROM desk_raw.tickets
+GROUP BY status
+ORDER BY status;</code></pre>
+        <p>It returns three rows: <code>assigned</code> 2, <code>closed</code> 3 and <code>open</code> 1. In the console
+        you paste it into the query editor and press Run. On the command line the same file runs like this:</p>
+<pre><code>bq query --use_legacy_sql=false &lt; per_status.sql</code></pre>
+        <p>It prints the same three rows. <code>--use_legacy_sql=false</code> selects GoogleSQL, and
+        <code>&lt;</code> feeds the file to the command the way week 3 fed SQL files to MySQL.</p>
+        <p>A few differences from MySQL catch people. <code>DATETIME</code> is a date and time with no time zone, while
+        <code>TIMESTAMP</code> is an exact moment, and table names are
+        case-sensitive.<sup class="cite"><a href="#src-27">27</a></sup> <code>LIMIT</code> does not reduce the bytes a query
+        reads or bills, so it is no way to make a big scan cheap.<sup class="cite"><a href="#src-19">19</a></sup> Repeating
+        an identical query can be answered from cached results instead of a new
+        scan.<sup class="cite"><a href="#src-19">19</a></sup></p>
+        <p>Results do not have to stay on screen. The console can save them to a BigQuery table, a CSV or JSON file, or a
+        Google Sheet.<sup class="cite"><a href="#src-28">28</a></sup></p>
+        <h3>Window functions and QUALIFY</h3>
+        <p>A window function computes a value for each row from a group of related rows, and keeps every row.
+        <code>GROUP BY</code> collapses each group to one row; a window does not. The window is described by
+        <code>OVER (PARTITION BY ... ORDER BY ...)</code>: <code>PARTITION BY</code> says which rows form a group, and
+        <code>ORDER BY</code> says their order inside it.</p>
+        <p><code>ROW_NUMBER()</code> numbers the rows within each group, and <code>QUALIFY</code> filters on a window
+        function's result without a subquery.<sup class="cite"><a href="#src-27">27</a></sup> Together they name the extra
+        copy that step 4's <code>GROUP BY</code> could only count:</p>
+<pre><code>-- the second and later copies of an event
+SELECT
+  event_id,
+  ticket_id,
+  kind,
+  ROW_NUMBER() OVER (PARTITION BY ticket_id, kind, created_at ORDER BY event_id) AS copy
+FROM desk_raw.ticket_events
+QUALIFY copy &gt; 1;</code></pre>
+        <p>One row comes back: event 12, ticket 4, <code>assigned</code>, copy 2. Event 11 is copy 1 of the same business
+        key and stays out of the result.</p>
+        <p><code>LAG(x) OVER (PARTITION BY k ORDER BY t)</code> reads the previous row's value in each
+        group,<sup class="cite"><a href="#src-29">29</a></sup> and <code>DATETIME_DIFF(a, b, HOUR)</code> returns the number
+        of whole hour part boundaries crossed between two DATETIMEs.<sup class="cite"><a href="#src-30">30</a></sup> Together they measure the gap between
+        one event and the one before it on the same ticket:</p>
+<pre><code>-- hours since the previous event on ticket 4
+SELECT
+  event_id,
+  kind,
+  DATETIME_DIFF(created_at, LAG(created_at) OVER (PARTITION BY ticket_id ORDER BY event_id), HOUR) AS hours_since_previous
+FROM desk_raw.ticket_events
+WHERE ticket_id = 4
+ORDER BY event_id;</code></pre>
+        <p>Three rows: event 10 (<code>open</code>) with NULL, because the first event has no previous one; event 11
+        (<code>assigned</code>) with 1; and event 12, the duplicate, with 0.</p>
+        <div class="ix-predict" data-q="In the hours-since-previous query, the WHERE line is removed. Does event 10's value change?" data-a="No. PARTITION BY ticket_id restarts the window for each ticket, so event 10 is still the first event in ticket 4's group and its LAG is still NULL. The result simply gains rows for the other tickets."></div>
+        <h3>Named subqueries with WITH, and recursion</h3>
+        <p>A non-recursive <code>WITH</code> names a subquery for the rest of the statement, often called a CTE (common
+        table expression). <code>WITH RECURSIVE</code> needs an anchor term, <code>UNION ALL</code> and a recursive term,
+        and repeats until no rows are added.<sup class="cite"><a href="#src-27">27</a></sup> This one counts from 1 to 8 and
+        keeps the numbers that are not ticket ids:</p>
+<pre><code>-- ticket ids from 1 to 8 with no ticket
+WITH RECURSIVE numbers AS (
+  SELECT 1 AS n
+  UNION ALL
+  SELECT n + 1 AS n
+  FROM numbers
+  WHERE n &lt; 8
+)
+SELECT n
+FROM numbers
+LEFT JOIN desk_raw.tickets AS t
+  ON t.ticket_id = numbers.n
+WHERE t.ticket_id IS NULL
+ORDER BY n;</code></pre>
+        <p>Two rows: 7 and 8, since the desk holds tickets 1 to 6. The anchor starts at 1, and the recursive term adds one
+        row per pass until <code>n</code> reaches 8. Recursion in BigQuery has an iteration limit and is rarely the right
+        tool for large hierarchies.<sup class="cite"><a href="#src-27">27</a></sup> Its everyday uses are filling gaps in a
+        series and walking a small tree such as a reporting line.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>GoogleSQL is the dialect to use; run it in the console or with bq query and the legacy flag off.</li>
+          <li>LIMIT does not reduce the bytes a query bills.</li>
+          <li>A window function keeps every row; QUALIFY filters on its result.</li>
+          <li>WITH names a subquery; WITH RECURSIVE repeats until no rows are added.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A basic BigQuery query is standard SQL against dataset-qualified tables, like counting tickets per status
+          from desk_raw.tickets. I run it in the console or with bq query with legacy SQL turned off, and I watch the
+          bytes estimate, since LIMIT doesn't make a scan cheaper.</p>
+          <p>A window function computes something per row over a group without collapsing the rows, which is the
+          difference from GROUP BY. To find duplicates I number rows with ROW_NUMBER partitioned by the business key and
+          keep anything above one with QUALIFY. A recursive CTE has an anchor, a UNION ALL and a recursive part, and I
+          use it for things like generating a series to fill gaps.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Denormalization</div>
+        <h2>Denormalisation and nested fields</h2>
+        <p>Week 3 split the desk into seven tables so that each fact is stored once. Analytical stores often undo some of
+        that on purpose, and this step explains why.</p>
+        <h3>Why analytical stores denormalise</h3>
+        <p>Normalisation suits OLTP because each fact is stored once, so an update touches one
+        place.<sup class="cite"><a href="#src-3">3</a></sup> Changing a customer's email is one UPDATE on one row, and every
+        ticket sees the new value through its foreign key.</p>
+        <p>Denormalisation deliberately stores copies of values, or nests related rows together, so that analytical
+        queries need fewer joins. It trades storage and update cost for fewer joins and faster
+        scans.<sup class="cite"><a href="#src-31">31</a></sup> A query that reads one wide table avoids the join.</p>
+        <table>
+          <thead><tr><th>Concern</th><th>Normalised (OLTP)</th><th>Denormalised (OLAP)</th></tr></thead>
+          <tbody>
+            <tr><td>Storage</td><td>each value once</td><td>values copied onto many rows</td></tr>
+            <tr><td>Query speed</td><td>joins on every report</td><td>fewer joins, faster scans</td></tr>
+            <tr><td>Update cost</td><td>one row changes</td><td>every copy must change</td></tr>
+          </tbody>
+        </table>
+        <p>The update cost matters less in a warehouse than in OLTP, because warehouse data is mostly appended and
+        reloaded in batches rather than edited row by row.</p>
+        <p>You recognise denormalisation as one wide board query or table joining ticket, customer and agent into a single
+        row, so the customer's name repeats on every one of their tickets. A materialised view, a stored and refreshed
+        query result, is another way to pay storage for read speed.</p>
+        <h3>STRUCT and ARRAY columns</h3>
+        <p>BigQuery encourages denormalised tables with nested and repeated columns, because they avoid joins at
+        scale.<sup class="cite"><a href="#src-31">31</a></sup> A STRUCT groups named fields inside one column, such as an
+        address with a street and a city. An ARRAY repeats a value. Together they model one-to-many without a
+        join.<sup class="cite"><a href="#src-31">31</a></sup></p>
+        <p><code>ARRAY_AGG(STRUCT(...) ORDER BY ...)</code> builds such a column from ordinary rows: for each group it
+        collects one STRUCT per row into an ARRAY. This board puts each ticket's whole history inside the ticket's
+        row:</p>
+<pre><code>-- board, denormalised: one row per ticket, its history nested
+SELECT
+  t.ticket_id,
+  t.title,
+  t.status,
+  ARRAY_AGG(STRUCT(e.kind, e.created_at) ORDER BY e.event_id) AS history
+FROM desk_raw.tickets AS t
+JOIN desk_raw.ticket_events AS e
+  ON e.ticket_id = t.ticket_id
+GROUP BY t.ticket_id, t.title, t.status
+ORDER BY t.ticket_id;</code></pre>
+        <p>Six rows come back, one per ticket. Ticket 4's <code>history</code> holds three entries in event order: open,
+        assigned and assigned again. Ticket 2's holds open, closed and the misspelt closd. The bad rows from step 4 are still there, because nothing has removed
+        them yet.</p>
+        <p>The console shows each ticket as one row with its history entries stacked inside it. A plain join would have
+        returned 14 rows with the title repeated on each. The nested version keeps one row per ticket and still carries
+        every event.</p>
+        <div class="ix-spot" data-snippet="SELECT t.ticket_id, c.name, c.email, a.name AS agent&#10;FROM tickets AS t&#10;JOIN customers AS c ON c.customer_id = t.customer_id&#10;LEFT JOIN agents AS a ON a.agent_id = t.agent_id;&#10;-- saved nightly as board_wide; customers fix their email in the app" data-q="The wide board table is rebuilt every night. A customer changes their email at 10:00. What does the board show at 15:00, and what is the general cost being paid?" data-a="The old email, on every one of that customer's tickets, until the next rebuild. That is the update cost of denormalisation: the value is copied onto many rows, so a change has to reach every copy, and here it only does so at the next load."></div>
+        <p>The staged tables are still a copy of MySQL's shape, and Thursday's page designs a model built for analysis on
+        top of them.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Normalisation stores each fact once, so an update touches one place.</li>
+          <li>Denormalisation copies or nests values to avoid joins, paying in storage and update cost.</li>
+          <li>A STRUCT groups named fields; an ARRAY repeats a value.</li>
+          <li>ARRAY_AGG of a STRUCT nests a one-to-many relation inside one row.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Denormalisation means storing copies of values, or nesting related rows, so analytical queries need fewer
+          joins. Transactional databases normalise because each fact lives in one place and an update is cheap.
+          Warehouses denormalise because they're read far more than they're updated, so they trade extra storage and a
+          costlier update for faster scans.</p>
+          <p>In BigQuery the usual tool is nested and repeated fields: a STRUCT groups named fields in one column, and an
+          ARRAY holds many values, so one row can carry a ticket and its whole history without a join.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task" data-id="t1" data-title="Data quality" data-q="Inside the quotes of &lt;code&gt;DUPLICATE_EMAILS_QUERY&lt;/code&gt;, write one SELECT on &lt;code&gt;customers&lt;/code&gt; (&lt;code&gt;customer_id&lt;/code&gt;, &lt;code&gt;name&lt;/code&gt;, &lt;code&gt;email&lt;/code&gt;, &lt;code&gt;country&lt;/code&gt;, &lt;code&gt;monthly_fee&lt;/code&gt;) that finds the emails held by more than one customer row. Treat &lt;code&gt;email&lt;/code&gt; as the business key: the copies of one customer have different &lt;code&gt;customer_id&lt;/code&gt; values. It returns two columns, &lt;code&gt;email&lt;/code&gt; and &lt;code&gt;copies&lt;/code&gt; (how many rows hold that email), one row per such email, and it removes nothing from the table. The checks run it on five customers in which &lt;code&gt;ana@example.com&lt;/code&gt; sits on two rows, so the one row that comes back is &lt;code&gt;(&#x27;ana@example.com&#x27;, 2)&lt;/code&gt;.">
+<pre class="task-starter"><code>DUPLICATE_EMAILS_QUERY = """
+-- each email held by more than one customer row, and its number of copies
+"""</code></pre>
+<pre class="task-tests" hidden><code>import sqlite3
+conn = sqlite3.connect(":memory:")
+conn.execute("PRAGMA foreign_keys = ON")
+conn.executescript("""
+CREATE TABLE customers (
+    customer_id INT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    country VARCHAR(2),
+    monthly_fee DECIMAL(8,2) NOT NULL
+);
+INSERT INTO customers VALUES
+    (1, 'Dana Whitfield', 'dana@example.com', 'CA', 49.00),
+    (2, 'Ana Souza', 'ana@example.com', 'BR', 29.00),
+    (3, 'Ravi Patel', 'ravi@example.com', 'IN', 49.00),
+    (4, 'Ana Souza', 'ana@example.com', 'BR', 29.00),
+    (5, 'Mei Chen', 'mei@example.com', NULL, 99.00);
+""")
+cur = conn.execute(DUPLICATE_EMAILS_QUERY)
+rows = cur.fetchall()
+cols = [c[0] for c in cur.description or ()]
+left = conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+assert dict(rows).get("ana@example.com") == 2, "reports ana@example.com with 2 copies, grouping on the email"
+assert sorted(r[0] for r in rows) == ["ana@example.com"], "leaves out every email that only one customer row holds"
+assert cols == ["email", "copies"], "names the two columns email and copies, in that order"
+assert left == 5, "finds the duplicates and leaves all five customer rows in the table"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t2" data-title="GoogleSQL" data-q="Inside the quotes of &lt;code&gt;PREVIOUS_KIND_QUERY&lt;/code&gt;, write one SELECT on &lt;code&gt;desk_raw.ticket_events&lt;/code&gt; (&lt;code&gt;event_id&lt;/code&gt;, &lt;code&gt;ticket_id&lt;/code&gt;, &lt;code&gt;kind&lt;/code&gt;, &lt;code&gt;note&lt;/code&gt;, &lt;code&gt;created_at&lt;/code&gt;) that returns every event as its own row, with four columns: &lt;code&gt;event_id&lt;/code&gt;, &lt;code&gt;ticket_id&lt;/code&gt;, &lt;code&gt;kind&lt;/code&gt; and &lt;code&gt;previous_kind&lt;/code&gt;. &lt;code&gt;previous_kind&lt;/code&gt; is the kind of the event just before it on the same ticket, taking the events in &lt;code&gt;event_id&lt;/code&gt; order, and it is NULL for a ticket&#x27;s first event. Put the rows in &lt;code&gt;event_id&lt;/code&gt; order. On ticket 4, whose events are &lt;code&gt;open&lt;/code&gt;, &lt;code&gt;assigned&lt;/code&gt; and &lt;code&gt;assigned&lt;/code&gt;, &lt;code&gt;previous_kind&lt;/code&gt; reads NULL, &lt;code&gt;&#x27;open&#x27;&lt;/code&gt;, &lt;code&gt;&#x27;assigned&#x27;&lt;/code&gt;.">
+<pre class="task-starter"><code>PREVIOUS_KIND_QUERY = """
+-- every event, with the kind of the event before it on the same ticket
+"""</code></pre>
+<pre class="task-tests" hidden><code>import sqlite3
+conn = sqlite3.connect(":memory:")
+conn.execute("PRAGMA foreign_keys = ON")
+conn.execute("ATTACH DATABASE ':memory:' AS desk_raw")
+conn.executescript("""
+CREATE TABLE desk_raw.ticket_events (
+    event_id INT PRIMARY KEY,
+    ticket_id INT NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    note VARCHAR(200),
+    created_at DATETIME NOT NULL
+);
+INSERT INTO desk_raw.ticket_events VALUES
+    (1, 3, 'open', 'filed by customer', '2026-10-18 18:00:00'),
+    (2, 4, 'open', 'filed by customer', '2026-10-19 08:00:00'),
+    (3, 3, 'closed', NULL, '2026-10-19 08:30:00'),
+    (4, 4, 'assigned', 'to agent 1', '2026-10-19 09:00:00'),
+    (5, 4, 'assigned', 'to agent 1', '2026-10-19 09:00:00'),
+    (6, 6, 'open', 'filed by customer', '2026-10-19 12:00:00');
+""")
+cur = conn.execute(PREVIOUS_KIND_QUERY)
+rows = cur.fetchall()
+cols = [c[0] for c in cur.description or ()]
+assert [r[:3] for r in rows] == [(1, 3, "open"), (2, 4, "open"), (3, 3, "closed"), (4, 4, "assigned"), (5, 4, "assigned"), (6, 6, "open")], "returns every event as its own row, in event_id order"
+assert [r[3] for r in rows if r[0] in (1, 2, 6)] == [None, None, None], "gives each ticket's first event a previous_kind of NULL"
+assert sorted((r[0], r[3]) for r in rows if r[0] in (3, 4, 5)) == [(3, "open"), (4, "open"), (5, "assigned")], "takes previous_kind from the event with the next lower event_id on the same ticket"
+assert cols == ["event_id", "ticket_id", "kind", "previous_kind"], "names the columns event_id, ticket_id, kind and previous_kind, in that order"</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="8">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Ten retrieval questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>The desk's MySQL answers "what is ticket 4's status" and a dashboard answers "tickets closed per priority last quarter". Which is OLTP and which is OLAP, and why keep them in separate systems?</summary><p>The status lookup is OLTP: one row by its key, current data, many application users. The dashboard is OLAP: a scan and aggregate over history for analysts. One system cannot be tuned for both, and big analytical scans on production compete with the writes the application needs, so the history is copied into a warehouse.</p></details>
+        <details class="check"><summary>What is the difference between schema-on-read and schema-on-write, and which belongs to a lake?</summary><p>A lake stores raw files in their original format and applies a schema when someone reads them (schema-on-read). A warehouse checks and types data against a fixed schema when it is loaded (schema-on-write). A lake is cheap and flexible but turns into a swamp without governance; a warehouse is reliable but needs modelling first.</p></details>
+        <details class="check"><summary>Name the layers of a warehouse architecture in order, and say where an ODS and a data mart sit.</summary><p>Sources, extract, staging, the warehouse, data marts, consumers. An ODS sits between the sources and the warehouse as a near-real-time integrated copy for day-to-day reports, with little history. A mart sits after the warehouse when it is dependent, or reads sources directly when it is independent.</p></details>
+        <details class="check"><summary>Compare a cloud warehouse with an on-premises one on scalability, cost and maintenance.</summary><p>Cloud scales storage and compute on demand, bills by use and is maintained by the vendor, with egress and lock-in as the concerns. On-premises needs hardware bought up front and sized for peak load, has fixed capacity, and the owner patches and backs it up.</p></details>
+        <details class="check"><summary>The desk's events hold a <code>closd</code> kind, two identical <code>assigned</code> rows and an event an hour before its ticket opened. Name each problem and its cleansing step.</summary><p>An invalid value, fixed by validating against the allowed kinds; a duplicate, fixed by deduplicating on the business key (ticket, kind, time); an inconsistent timestamp, fixed by checking the event against the ticket's <code>opened_at</code>. Cleansing runs after the extract and before the warehouse, and rejected rows should keep a reason.</p></details>
+        <details class="check"><summary>Why does the desk extract its events as newline-delimited JSON instead of CSV, and why does the extract not drop the bad rows?</summary><p>The event notes contain commas, which JSON lines never has to quote. The extract copies rows as they are so staging holds exactly what the source held; cleansing is a later, separate step that can be rerun from staging.</p></details>
+        <details class="check"><summary>A CSV of customers uploaded with Auto detect shows <code>monthly_fee</code> as FLOAT. What are the three ways to load it, and how do you get NUMERIC?</summary><p>The console's upload form, <code>bq load</code>, or a load job submitted from code (the other two create one). Load it again with a custom schema, inline as <code>monthly_fee:NUMERIC</code> or in a JSON schema file, with <code>--replace</code> to overwrite the table and <code>--skip_leading_rows=1</code> for the header.</p></details>
+        <details class="check"><summary>How do you add a column to a BigQuery table, change a column's type, and make a table expire tomorrow?</summary><p><code>ALTER TABLE ... ADD COLUMN</code> adds a column. <code>ALTER COLUMN ... SET DATA TYPE</code> works for a permitted widening such as INT64 to NUMERIC; other changes need a copy of the table. <code>ALTER TABLE ... SET OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 1 DAY))</code> sets the expiration.</p></details>
+        <details class="check"><summary>How do you create a dataset in Toronto with a 30-day default expiration from the command line, share another dataset read-only, and confirm the share with <code>bq</code>?</summary><p><code>bq mk --dataset --location=northamerica-northeast2 --default_table_expiration=2592000 desk_raw</code>, since the expiration is in seconds. The share is made in the console (Share, Manage permissions, Add principal, BigQuery Data Viewer). <code>bq show --format=prettyjson</code> on the dataset then lists a <code>READER</code> entry with the person's <code>userByEmail</code>.</p></details>
+        <details class="check"><summary>How does a window function differ from <code>GROUP BY</code>, and why is denormalising worth its cost in a warehouse?</summary><p><code>GROUP BY</code> collapses each group to one row; a window function computes a value per row over its group and keeps every row, and <code>QUALIFY</code> filters on it. Denormalising copies or nests values to avoid joins, paying in storage and update cost, which suits a warehouse that is read far more than it is updated.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://cloud.google.com/learn/what-is-a-data-warehouse" target="_blank" rel="noopener">What is a data warehouse</a> — what a warehouse holds, its layers, and cloud against on-premises.</li>
+          <li id="src-2"><a href="https://cloud.google.com/bigquery/docs/introduction" target="_blank" rel="noopener">BigQuery overview</a> — OLAP workloads, serverless operation and storage separated from compute.</li>
+          <li id="src-3"><a href="https://aws.amazon.com/compare/the-difference-between-olap-and-oltp/" target="_blank" rel="noopener">OLTP vs OLAP (AWS)</a> — transactional against analytical workloads, freshness and schema.</li>
+          <li id="src-4"><a href="https://cloud.google.com/bigquery/docs/storage_overview" target="_blank" rel="noopener">BigQuery storage overview</a> — the columnar Capacitor format.</li>
+          <li id="src-5"><a href="https://cloud.google.com/bigquery/docs/datasets-intro" target="_blank" rel="noopener">Introduction to datasets</a> — datasets as the container that groups and secures tables.</li>
+          <li id="src-6"><a href="https://cloud.google.com/discover/data-lake-vs-data-warehouse" target="_blank" rel="noopener">Data lake vs data warehouse</a> — schema-on-read against schema-on-write.</li>
+          <li id="src-7"><a href="https://aws.amazon.com/what-is/data-mart/" target="_blank" rel="noopener">What is a data mart (AWS)</a> — dependent, independent and hybrid marts, and the ODS.</li>
+          <li id="src-8"><a href="https://cloud.google.com/bigquery/docs/control-access-to-resources-iam" target="_blank" rel="noopener">Control access to resources with IAM</a> — BigQuery roles on datasets and tables.</li>
+          <li id="src-9"><a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/dwhsg/" target="_blank" rel="noopener">Oracle Database Data Warehousing Guide 19c</a> — Oracle as a self-managed warehouse.</li>
+          <li id="src-10"><a href="https://learn.microsoft.com/en-us/sql/sql-server/what-is-sql-server" target="_blank" rel="noopener">What is SQL Server</a> — the on-premises product on Windows and Linux.</li>
+          <li id="src-11"><a href="https://docs.snowflake.com/en/user-guide/intro-key-concepts" target="_blank" rel="noopener">Snowflake key concepts and architecture</a> — Snowflake as a managed cloud service.</li>
+          <li id="src-12"><a href="https://docs.aws.amazon.com/redshift/latest/mgmt/welcome.html" target="_blank" rel="noopener">Amazon Redshift</a> — AWS's managed cloud warehouse.</li>
+          <li id="src-13"><a href="https://learn.microsoft.com/en-us/azure/synapse-analytics/overview-what-is" target="_blank" rel="noopener">Azure Synapse Analytics</a> — Microsoft's analytics service and its dedicated SQL pool.</li>
+          <li id="src-14"><a href="https://docs.databricks.com/aws/en/introduction/" target="_blank" rel="noopener">What is Databricks</a> — warehousing on a lakehouse.</li>
+          <li id="src-15"><a href="https://cloud.google.com/dataplex/docs/data-quality-overview" target="_blank" rel="noopener">Dataplex data quality overview</a> — the common data quality problems and checks.</li>
+          <li id="src-16"><a href="https://cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv" target="_blank" rel="noopener">Loading CSV data</a> — <code>bq load</code> and its format, header and replace flags.</li>
+          <li id="src-17"><a href="https://cloud.google.com/bigquery/docs/schemas" target="_blank" rel="noopener">Specifying a schema</a> — autodetect against a custom schema, and the JSON schema file.</li>
+          <li id="src-18"><a href="https://cloud.google.com/bigquery/docs/slots" target="_blank" rel="noopener">Slots</a> — BigQuery's unit of compute and how query stages use it.</li>
+          <li id="src-19"><a href="https://cloud.google.com/bigquery/docs/best-practices-costs" target="_blank" rel="noopener">Estimate and control costs</a> — bytes processed, dry runs and why LIMIT does not save bytes.</li>
+          <li id="src-20"><a href="https://cloud.google.com/bigquery/docs/sandbox" target="_blank" rel="noopener">BigQuery sandbox</a> — the free tier's caps and what it does not support.</li>
+          <li id="src-21"><a href="https://cloud.google.com/bigquery/docs/reference/bq-cli-reference" target="_blank" rel="noopener">bq command-line tool reference</a> — <code>bq mk</code>, <code>bq show</code>, <code>bq head</code> and the other subcommands.</li>
+          <li id="src-22"><a href="https://cloud.google.com/bigquery/docs/datasets" target="_blank" rel="noopener">Create datasets</a> — default table expiration and how a table overrides it.</li>
+          <li id="src-23"><a href="https://cloud.google.com/bigquery/docs/locations" target="_blank" rel="noopener">BigQuery locations</a> — region names and why a location is permanent.</li>
+          <li id="src-24"><a href="https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types" target="_blank" rel="noopener">GoogleSQL data types</a> — INT64, STRING, NUMERIC, DATETIME and TIMESTAMP.</li>
+          <li id="src-25"><a href="https://cloud.google.com/bigquery/docs/managing-table-schemas" target="_blank" rel="noopener">Modifying table schemas</a> — adding columns and permitted type changes.</li>
+          <li id="src-26"><a href="https://cloud.google.com/bigquery/docs/managing-tables" target="_blank" rel="noopener">Managing tables</a> — setting a table's expiration.</li>
+          <li id="src-27"><a href="https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax" target="_blank" rel="noopener">GoogleSQL query syntax</a> — QUALIFY, WITH and WITH RECURSIVE.</li>
+          <li id="src-28"><a href="https://cloud.google.com/bigquery/docs/export-file" target="_blank" rel="noopener">Export query results</a> — saving results to a table, a file or a Sheet.</li>
+          <li id="src-29"><a href="https://cloud.google.com/bigquery/docs/reference/standard-sql/navigation_functions" target="_blank" rel="noopener">Navigation functions</a> — LAG and its relatives.</li>
+          <li id="src-30"><a href="https://cloud.google.com/bigquery/docs/reference/standard-sql/datetime_functions" target="_blank" rel="noopener">Datetime functions</a> — DATETIME_DIFF and its units.</li>
+          <li id="src-31"><a href="https://cloud.google.com/bigquery/docs/best-practices-performance-nested" target="_blank" rel="noopener">Nested and repeated fields</a> — denormalisation with STRUCT and ARRAY columns.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 4 Day 3</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 3 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Compare OLTP and OLAP, and place staging, the warehouse, a data lake, an ODS and dependent or independent data marts in one architecture</li>
+      <li>Name the common data quality problems (missing values, duplicates, invalid values, inconsistent formats) and the cleansing step that fixes each before a load</li>
+      <li>Explain how BigQuery separates storage from compute and runs a query over slots</li>
+      <li>Create a dataset with a location and default expiration, define and change a table schema, load files through the console, bq and load jobs with custom schemas, and grant a read-only IAM role</li>
+      <li>Write and run GoogleSQL queries in the console and with bq, including a window function and a recursive CTE</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 4 — Dimensional modeling →", href: "day-4-dimensional-modeling.html" };
+window.DIAGRAM = {
+  title: "Day 3 · from the desk's tables to a staging dataset",
+  width: 500, height: 520,
+  nodes: [
+    { id:"oltp", step:0, x:14, y:14, w:220, h:50, label:"OLTP · desk's MySQL\n  one row by key · current", detail:"Many small reads and writes on current data, a normalised schema, many application users at once." },
+    { id:"olap", step:0, x:266, y:14, w:220, h:50, label:"OLAP · warehouse\n  scans history · as of last load", detail:"Few large read-mostly queries that scan and aggregate history for analysts and BI tools. Column stores read only the columns named." },
+    { id:"layers", step:1, x:14, y:86, w:472, h:50, label:"sources → extract → staging → warehouse → marts → consumers", detail:"Staging holds rows as extracted; a job cleanses them into the warehouse; dependent marts read the warehouse, independent marts read sources." },
+    { id:"lake", step:1, x:14, y:150, w:150, h:46, label:"Data lake\n  schema on read", detail:"Raw files of any shape; cheap and flexible, a swamp without governance." },
+    { id:"ods", step:1, x:175, y:150, w:150, h:46, label:"ODS\n  fresh · shallow", detail:"A near-real-time integrated copy of current operations for day-to-day reports; little history." },
+    { id:"mart", step:1, x:336, y:150, w:150, h:46, label:"Data mart\n  one team's slice", detail:"Dependent (from the warehouse), independent (own sources) or hybrid. A read-only dataset share gives one team its mart." },
+    { id:"vendors", step:2, x:14, y:214, w:472, h:46, label:"On-premises: Teradata · Oracle · SQL Server   |   Cloud: BigQuery · Snowflake · Redshift · Synapse", detail:"On-premises: capital cost, fixed capacity, own maintenance. Cloud: pay-per-use, elastic, vendor-maintained, egress and lock-in." },
+    { id:"quality", step:3, x:14, y:278, w:220, h:50, label:"Cleansing\n  duplicate · invalid · out of order", detail:"Missing values, duplicates, invalid values, inconsistent formats and timestamps; find them with queries, fix them before the modelled layer." },
+    { id:"extract", step:4, x:266, y:278, w:220, h:50, label:"Extract to files\n  4 CSV · events as JSON lines", detail:"Parents before children, rows copied as they are, the folder ignored by Git; one consistent format per type." },
+    { id:"bq", step:5, x:14, y:350, w:472, h:56, label:"BigQuery · desk_raw (northamerica-northeast2)\n  storage ⟂ compute · slots · bq mk · bq load + schema · IAM", detail:"Datasets carry a permanent location and a default expiration in seconds; loads use custom schemas; Data Viewer prints as READER." },
+    { id:"queries", step:6, x:14, y:424, w:220, h:50, label:"GoogleSQL\n  ROW_NUMBER · QUALIFY · LAG · WITH RECURSIVE", detail:"Window functions keep every row; QUALIFY filters on them; a recursive CTE repeats until no rows are added. LIMIT does not cut billed bytes." },
+    { id:"nested", step:7, x:266, y:424, w:220, h:50, label:"Denormalised\n  ARRAY_AGG(STRUCT(...))", detail:"Copies and nesting buy fewer joins with storage and update cost; one row per ticket carries its whole history." },
+    { id:"check", step:8, x:14, y:488, w:472, h:26, label:"CHECK YOURSELF · answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"oltp", to:"layers", label:"extract" },
+    { id:"e2", step:1, from:"layers", to:"olap", dir:"-" },
+    { id:"e3", step:3, from:"layers", to:"quality", label:"staging → warehouse" },
+    { id:"e4", step:4, from:"oltp", to:"extract", label:"read each table" },
+    { id:"e5", step:5, from:"extract", to:"bq", label:"bq load" },
+    { id:"e6", step:6, from:"bq", to:"queries", label:"query staging" },
+    { id:"e7", step:7, from:"queries", to:"nested", label:"nest the history" },
+    { id:"e8", step:8, from:"nested", to:"check", dir:"-" }
+  ],
+  captions: [
+    "OLTP serves one row by key on current data; OLAP scans history. One system cannot be tuned for both, so the history is copied. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "The pipeline runs left to right from sources to consumers; a lake, an ODS and data marts sit beside the warehouse.",
+    "Vendors split into on-premises and cloud, compared by scalability, cost and maintenance.",
+    "Cleansing sits between staging and the warehouse: profile, find the bad rows, then fix or reject them with a reason.",
+    "The extract copies each table into files, CSV for flat rows and JSON lines for the events.",
+    "BigQuery stages the files in a dataset with a fixed location, custom schemas and IAM roles.",
+    "GoogleSQL queries the staged rows: window functions name the duplicate, LAG measures gaps, recursion fills series.",
+    "Denormalising with nested fields trades storage and update cost for fewer joins.",
+    "You can now explain the warehouse around the desk and stage its tables in BigQuery yourself."
+  ]
+};
+window.QUIZ = {
+  id: "w04-d3",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "A BigQuery dataset was created in one location. What can you do about its location afterwards?",
+      options: ["Change it in the dataset's settings", "Nothing: the location is fixed at creation, so you would create a new dataset and move the data", "Reopen the Create dataset dialog and pick another region","Join it freely with datasets in any other location"], answer: 1,
+      explain: "A dataset's location is fixed at creation and cannot be changed, and a query can only join tables whose datasets share a location. Name the location once and keep it." },
+    { type: "tf", stem: "Adding LIMIT 10 to a query over a large BigQuery table reduces the bytes it bills.", answer: false,
+      explain: "LIMIT does not reduce the bytes a query reads or bills. Naming fewer columns does, because storage is columnar." },
+    { type: "mcq", stem: "Which of these are common data quality problems that cleansing fixes before a warehouse load? Select all that apply.",
+      options: ["Duplicate rows of the same business key", "Values outside the allowed list, such as a kind of closd", "A table stored in a columnar format", "Missing values in a required column"], answer: [0, 1, 3],
+      explain: "Duplicates, invalid values and missing values are data quality problems, as are inconsistent formats. Columnar storage is how BigQuery stores tables, not a problem." },
+    { type: "match", stem: "Match each term to what it means.",
+      pairs: [
+        { l: "data lake", r: "raw files in any format, schema applied on read" },
+        { l: "operational data store", r: "a near-real-time integrated copy of current operations, little history" },
+        { l: "dependent data mart", r: "one team's subject slice, filled from the warehouse" },
+        { l: "staging", r: "extracted rows held as they arrived, before cleansing" }
+      ],
+      explain: "A lake is schema-on-read; an ODS is fresh and shallow; a dependent mart reads the warehouse; staging holds the raw extract." },
+    { type: "scq", stem: "A customers CSV loaded with autodetect shows monthly_fee as FLOAT. What fixes the type?",
+      options: ["Adding --skip_leading_rows=1", "Loading again with a custom schema that names monthly_fee as NUMERIC", "Running an UPDATE to cast the column", "Setting a default table expiration"], answer: 1,
+      explain: "Autodetect guesses from a sample; only an inline schema or a JSON schema file fixes the type. The sandbox does not support DML such as UPDATE." },
+    { type: "open", stem: "In two or three sentences: why does a warehouse denormalise when the transactional database it copies is normalised?",
+      hint: "Storage, query speed, update cost.",
+      model: "A normalised OLTP database stores each fact once, so an update touches one row. A warehouse is read far more than it is updated, so it copies or nests values to avoid joins: queries scan faster, at the cost of extra storage and an update that must reach every copy. In BigQuery that usually means STRUCT and ARRAY columns." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

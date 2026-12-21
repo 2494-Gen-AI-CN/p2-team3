@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python, Git &amp; Agile exit criteria | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../assets/css/style.css?v=20261214">
+<script src="../assets/js/theme.js?v=20261214"></script>
+<style>
+  .ec-main { padding-top: 0; }
+  .ec-page { max-width: 980px; margin: 0 auto; padding-top: 30px; padding-bottom: 50px; }
+  .ec-page .lede { max-width: none; margin: 0 0 10px; }
+  .ec-page .lede h1 { font-size: 40px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -.5px; }
+  .ec-page .lede .meta { display: flex; gap: 14px 18px; flex-wrap: wrap; align-items: center; color: var(--ink-soft); font-size: 15px; }
+  .ec-page .lede .meta b { color: var(--ink); }
+  .ec-page .lede p { font-size: 18px; line-height: 1.6; color: var(--ink-soft); margin: 14px 0 0; }
+  .ec-page .step { opacity: 1; min-height: 0; justify-content: flex-start; padding: 30px 0 10px; border-left: 0; margin-left: 0; padding-left: 0; }
+  .ec-page [id] { scroll-margin-top: 72px; }
+  .ec-page .step h2 { font-size: 28px; line-height: 1.15; margin: 6px 0 12px; }
+  .ec-page .step h3 { font-size: 19px; line-height: 1.3; margin: 22px 0 6px; scroll-margin-top: 80px; }
+  .ec-page .step h3 a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--accent-line); }
+  .ec-page .step h3 a:hover { color: var(--accent); }
+  .ec-page .step ul { margin: 0 0 14px; padding-left: 22px; font-size: 16px; line-height: 1.55; }
+  .ec-page .step li { margin: 0 0 5px; }
+  .ec-page .step p { font-size: 16px; line-height: 1.6; color: var(--ink-soft); margin: 0 0 12px; }
+  .ec-page .step code, .ec-page .step li a { font-family: var(--mono); font-size: .9em; }
+  .ec-page .step li a { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; text-decoration: none; color: var(--accent-ink); }
+  .ec-page .step li a:hover { text-decoration: underline; }
+  .ec-legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 16px 0 0; font-size: 14px; color: var(--ink-soft); }
+  .ec-tier { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  .ec-tier.req { color: var(--good-ink); border-color: var(--good-line); background: var(--good-soft); }
+  .ec-tier.pref { color: var(--info); border-color: var(--info-line); background: var(--info-soft); }
+  .ec-tier.str { color: var(--warn-ink); border-color: var(--warn-line); background: var(--warn-soft); }
+  .ec-table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; margin: 0 0 18px; }
+  .ec-table th, .ec-table td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .ec-table th { background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .ec-table td:first-child { text-align: center; width: 44px; }
+  .ec-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .ec-table tr { scroll-margin-top: 80px; }
+  .ec-table tr:target td { background: var(--accent-soft); }
+  .ec-table tr.ec-done td { color: var(--dim); }
+  .ec-table tr.ec-done td:nth-child(4) { text-decoration: line-through; }
+  .ec-table td code { font-family: var(--mono); font-size: .85em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  .ec-table td a { color: var(--accent); white-space: nowrap; }
+  .ec-soon { color: var(--dim); white-space: nowrap; }
+  .ec-page .ritual { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: var(--surface); color: var(--ink-soft); }
+  .ec-page button.ritual:hover { color: var(--accent); border-color: var(--accent); }
+  .ec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 24px 0 0; }
+  .ec-card { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ec-card h2 { font-size: 22px; line-height: 1.2; margin: 0; }
+  .ec-card .ec-counts { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .ec-card .fr-btn { margin-top: auto; align-self: flex-start; }
+  .ec-card .ritual { align-self: flex-start; margin-top: auto; }
+  .ec-intro p { font-size: 17px; line-height: 1.65; color: var(--ink-soft); margin: 0 0 12px; }
+  @media (max-width: 700px) { .ec-page .lede h1 { font-size: 30px; } .ec-table { font-size: 14px; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="index.html">Exit criteria</a>
+    <a class="topnav" href="../interview/index.html">Interview practice</a>
+    <a class="topnav" href="../projects/index.html">Projects</a>
+  </nav>
+  <div class="topbar-right"></div>
+</div>
+
+<main class="lesson2 ec-main" id="reading-main">
+  <article class="reading-col ec-page">
+    <div class="lede">
+      <h1>Python, Git &amp; Agile exit criteria</h1>
+      <div class="meta">
+        <span>Group <b>qc1</b></span>
+        <span>Weeks 1–2</span>
+        <span><b>77</b> criteria</span>
+        <span id="ec-count">0 of 77 ticked</span>
+        <button type="button" id="ec-reset" class="ritual">Clear my ticks</button>
+      </div>
+      <p>Tick a row once you can do or explain it without notes. Ticks are saved in this browser only. Each row links to
+      the day whose notes teach it; a day that is not open yet is named but not linked.</p>
+      <div class="ec-legend">
+        <span class="ec-tier req">Required</span> <span>expected of everyone</span>
+        <span class="ec-tier pref">Preferred</span> <span>expected of a strong learner</span>
+        <span class="ec-tier str">Stretch</span> <span>beyond the course</span>
+      </div>
+    </div>
+
+    <section class="step" id="by-day">
+      <div class="tag">By day</div>
+      <h2>Where each criterion is taught</h2>
+      <h3 id="w01d2"><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">Week 1 · Day 2 — Orientation, Agile &amp; Git fundamentals</a></h3>
+      <ul>
+        <li><a href="#qc1.agile.R01">qc1.agile.R01</a> <span class="ec-tier req">Required</span> Describe the difference between iterative and linear SDLC techniques.</li>
+        <li><a href="#qc1.agile.R02">qc1.agile.R02</a> <span class="ec-tier req">Required</span> Explain the benefits of using the Agile process.</li>
+        <li><a href="#qc1.agile.R03">qc1.agile.R03</a> <span class="ec-tier req">Required</span> Describe the scrum ceremonies.</li>
+        <li><a href="#qc1.agile.R04">qc1.agile.R04</a> <span class="ec-tier req">Required</span> Describe the phases of SDLC.</li>
+        <li><a href="#qc1.agile.R05">qc1.agile.R05</a> <span class="ec-tier req">Required</span> Participate in developing a sprint backlog</li>
+        <li><a href="#qc1.agile.P01">qc1.agile.P01</a> <span class="ec-tier pref">Preferred</span> Describe the scrum process.</li>
+        <li><a href="#qc1.agile.P02">qc1.agile.P02</a> <span class="ec-tier pref">Preferred</span> Participate in at least one scrum ceremony (e.g. sprint planning, daily stand-up, sprint review, retrospective) and demonstrate understanding of their purpose and outcomes.</li>
+        <li><a href="#qc1.agile.P03">qc1.agile.P03</a> <span class="ec-tier pref">Preferred</span> Develop a user story by breaking down its components (e.g. role, feature, benefit) and create tasks to complete it.</li>
+        <li><a href="#qc1.agile.S01">qc1.agile.S01</a> <span class="ec-tier str">Stretch</span> Describe story pointing and burndown charts.</li>
+        <li><a href="#qc1.agile.S02">qc1.agile.S02</a> <span class="ec-tier str">Stretch</span> Demonstrate knowledge of velocity.</li>
+        <li><a href="#qc1.git.R01">qc1.git.R01</a> <span class="ec-tier req">Required</span> Describe the purpose of git.</li>
+        <li><a href="#qc1.git.R02">qc1.git.R02</a> <span class="ec-tier req">Required</span> Describe the difference between git and a git-based cloud service provider.</li>
+        <li><a href="#qc1.git.R03">qc1.git.R03</a> <span class="ec-tier req">Required</span> Clone an existing repository.</li>
+        <li><a href="#qc1.git.R04">qc1.git.R04</a> <span class="ec-tier req">Required</span> Utilize a command line interface to add and commit to a local repository.</li>
+        <li><a href="#qc1.git.R05">qc1.git.R05</a> <span class="ec-tier req">Required</span> Utilize a command line interface to push to and pull from a remote repository.</li>
+        <li><a href="#qc1.git.R06">qc1.git.R06</a> <span class="ec-tier req">Required</span> Describe a simple git workflow to publish local changes to a remote repository.</li>
+        <li><a href="#qc1.git.R07">qc1.git.R07</a> <span class="ec-tier req">Required</span> Describe the function of branching in a git repository, and how it differs from forking a repository.</li>
+        <li><a href="#qc1.git.R08">qc1.git.R08</a> <span class="ec-tier req">Required</span> Create a branch on an existing repository, commit changes to it, and push it to the remote repository.</li>
+        <li><a href="#qc1.git.R09">qc1.git.R09</a> <span class="ec-tier req">Required</span> Create a pull or merge request through a git-based cloud service provider to merge two branches together while resolving any conflicts.</li>
+        <li><a href="#qc1.git.R10">qc1.git.R10</a> <span class="ec-tier req">Required</span> Using a command line interface, switch between branches of a repository.</li>
+        <li><a href="#qc1.git.R11">qc1.git.R11</a> <span class="ec-tier req">Required</span> Describe common git workflow patterns and branching strategies (e.g. git flow) used by teams on collaborative projects, and their benefits.</li>
+        <li><a href="#qc1.git.R12">qc1.git.R12</a> <span class="ec-tier req">Required</span> Explain why merge conflicts happen, and resolve them while merging two branches using a command line interface.</li>
+        <li><a href="#qc1.git.R13">qc1.git.R13</a> <span class="ec-tier req">Required</span> Describe the purpose of rebase, fast-forward, and squash options when merging.</li>
+        <li><a href="#qc1.git.P01">qc1.git.P01</a> <span class="ec-tier pref">Preferred</span> Utilize a .gitignore file to prevent build files from being committed to a repo.</li>
+        <li><a href="#qc1.git.P02">qc1.git.P02</a> <span class="ec-tier pref">Preferred</span> Utilize a command line interface to initialize a new local git repository.</li>
+        <li><a href="#qc1.git.P03">qc1.git.P03</a> <span class="ec-tier pref">Preferred</span> Use git stash to save code changes without committing and git stash pop to restore those changes.</li>
+        <li><a href="#qc1.git.P04">qc1.git.P04</a> <span class="ec-tier pref">Preferred</span> Using git diff, inspect a file for changes across branches prior to creating a merge request.</li>
+        <li><a href="#qc1.git.P05">qc1.git.P05</a> <span class="ec-tier pref">Preferred</span> Using a command line interface, navigate a repository&#x27;s commit history to branch from a previous commit.</li>
+        <li><a href="#qc1.git.P06">qc1.git.P06</a> <span class="ec-tier pref">Preferred</span> Complete a rebase, fast-forward, and/or squash merge.</li>
+        <li><a href="#qc1.git.S01">qc1.git.S01</a> <span class="ec-tier str">Stretch</span> Utilize CLI flags to combine the add and commit steps.</li>
+        <li><a href="#qc1.git.S02">qc1.git.S02</a> <span class="ec-tier str">Stretch</span> Utilize a command line interface to view the current state of a local repository.</li>
+        <li><a href="#qc1.git.S03">qc1.git.S03</a> <span class="ec-tier str">Stretch</span> Utilize a command line interface to view a log of recent commits.</li>
+        <li><a href="#qc1.python.R05">qc1.python.R05</a> <span class="ec-tier req">Required</span> Explain the advantages and benefits of using the Python Language</li>
+        <li><a href="#qc1.python.P08">qc1.python.P08</a> <span class="ec-tier pref">Preferred</span> Can explain what garbage collection is in Python and identify when objects become eligible for collection</li>
+        <li><a href="#qc1.python.P11">qc1.python.P11</a> <span class="ec-tier pref">Preferred</span> Explains interpreter vs. compiler differences</li>
+      </ul>
+      <h3 id="w01d3"><a href="../weeks/week-01/day-3-python-basics.html">Week 1 · Day 3 — Python basics</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R01">qc1.python.R01</a> <span class="ec-tier req">Required</span> Executes and describes basic programming constructs</li>
+        <li><a href="#qc1.python.P04">qc1.python.P04</a> <span class="ec-tier pref">Preferred</span> Can explain Python&#x27;s &quot;Call by Object Reference&quot; or &quot;Call by assignment&quot; system</li>
+        <li><a href="#qc1.python.P16">qc1.python.P16</a> <span class="ec-tier pref">Preferred</span> Understands the difference between &#x27;is&#x27; and &#x27;==&#x27; in Python</li>
+      </ul>
+      <h3 id="w01d4"><a href="../weeks/week-01/day-4-python-data-types.html">Week 1 · Day 4 — Python data types</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R04">qc1.python.R04</a> <span class="ec-tier req">Required</span> Uses appropriate data types and can elaborate on all basic Python datatypes</li>
+        <li><a href="#qc1.python.S02">qc1.python.S02</a> <span class="ec-tier str">Stretch</span> Able to use and elaborate on Namespaces in Python</li>
+      </ul>
+      <h3 id="w01d5"><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">Week 1 · Day 5 — Control flow, functions &amp; classes</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R03">qc1.python.R03</a> <span class="ec-tier req">Required</span> Understands control flow, variable scopes, functions/methods and parameters</li>
+        <li><a href="#qc1.python.R06">qc1.python.R06</a> <span class="ec-tier req">Required</span> Understands how and when to apply different conditional logic based on problem set requirements</li>
+        <li><a href="#qc1.python.R07">qc1.python.R07</a> <span class="ec-tier req">Required</span> Explain, elaborate, and incorporate the 4 OOP principles: abstraction, encapsulation, polymorphism, inheritance</li>
+        <li><a href="#qc1.python.R08">qc1.python.R08</a> <span class="ec-tier req">Required</span> Knows the difference between method overloading and method overriding</li>
+        <li><a href="#qc1.python.R09">qc1.python.R09</a> <span class="ec-tier req">Required</span> Create and invoke constructors to instantiate objects</li>
+        <li><a href="#qc1.python.R10">qc1.python.R10</a> <span class="ec-tier req">Required</span> Explain the difference between classes and objects</li>
+        <li><a href="#qc1.python.R12">qc1.python.R12</a> <span class="ec-tier req">Required</span> Override methods within a child class that extends a parent class</li>
+        <li><a href="#qc1.python.R13">qc1.python.R13</a> <span class="ec-tier req">Required</span> Explain encapsulation with the naming convention-based approach, similar to access modifiers</li>
+        <li><a href="#qc1.python.R15">qc1.python.R15</a> <span class="ec-tier req">Required</span> Can explain and implement multiple inheritance in Python</li>
+        <li><a href="#qc1.python.R23">qc1.python.R23</a> <span class="ec-tier req">Required</span> Demonstrates understanding of scope and namespaces</li>
+        <li><a href="#qc1.python.P14">qc1.python.P14</a> <span class="ec-tier pref">Preferred</span> Good understanding of functional programming (lambdas, higher-order functions, functions as variables, pure vs. impure functions)</li>
+        <li><a href="#qc1.python.S03">qc1.python.S03</a> <span class="ec-tier str">Stretch</span> Can use Python&#x27;s zip(), enumerate(), and map() effectively</li>
+      </ul>
+      <h3 id="w02d1"><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">Week 2 · Day 1 — Modules, packaging &amp; pip</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R21">qc1.python.R21</a> <span class="ec-tier req">Required</span> Understands pip and how to install packages with pip</li>
+        <li><a href="#qc1.python.P03">qc1.python.P03</a> <span class="ec-tier pref">Preferred</span> Able to use logging module and describe the different logging levels</li>
+        <li><a href="#qc1.python.P06">qc1.python.P06</a> <span class="ec-tier pref">Preferred</span> Can utilize the re module to format text with regular expressions</li>
+        <li><a href="#qc1.python.P10">qc1.python.P10</a> <span class="ec-tier pref">Preferred</span> Can create, activate, and deactivate a virtual environment with the necessary packages</li>
+        <li><a href="#qc1.python.P12">qc1.python.P12</a> <span class="ec-tier pref">Preferred</span> Knows Python modules (math, logging, json, re, pylint)</li>
+        <li><a href="#qc1.python.S06">qc1.python.S06</a> <span class="ec-tier str">Stretch</span> Refactors a procedural script into modular structured code</li>
+      </ul>
+      <h3 id="w02d2"><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">Week 2 · Day 2 — Exceptions, files &amp; JSON</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R02">qc1.python.R02</a> <span class="ec-tier req">Required</span> Utilizes basic troubleshooting skills</li>
+        <li><a href="#qc1.python.R18">qc1.python.R18</a> <span class="ec-tier req">Required</span> Can parse and serialize data using the json module, including loading from and writing to files</li>
+        <li><a href="#qc1.python.R19">qc1.python.R19</a> <span class="ec-tier req">Required</span> Demonstrate strong debugging capabilities by reading a stack trace and use IDE debugging tools</li>
+        <li><a href="#qc1.python.R20">qc1.python.R20</a> <span class="ec-tier req">Required</span> Know how and when to handle exceptions</li>
+        <li><a href="#qc1.python.R22">qc1.python.R22</a> <span class="ec-tier req">Required</span> Knows how to read from and write to files</li>
+        <li><a href="#qc1.python.P01">qc1.python.P01</a> <span class="ec-tier pref">Preferred</span> Can implement and use context managers via &#x27;with&#x27; and custom classes</li>
+        <li><a href="#qc1.python.P15">qc1.python.P15</a> <span class="ec-tier pref">Preferred</span> Able to utilize and describe different file handling modes</li>
+        <li><a href="#qc1.python.S05">qc1.python.S05</a> <span class="ec-tier str">Stretch</span> Builds a file-driven program that reads, processes, and writes structured data</li>
+      </ul>
+      <h3 id="w02d3"><a href="../weeks/week-02/day-3-pytest-and-numpy.html">Week 2 · Day 3 — Testing with pytest &amp; NumPy</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R14">qc1.python.R14</a> <span class="ec-tier req">Required</span> Exhibits understanding of unit testing and how to test Python applications with either pytest or another module</li>
+        <li><a href="#qc1.python.R16">qc1.python.R16</a> <span class="ec-tier req">Required</span> Understands and applies decorators for logging and timing</li>
+        <li><a href="#qc1.python.P02">qc1.python.P02</a> <span class="ec-tier pref">Preferred</span> Able to test edge cases and use mocking libraries in unit tests</li>
+        <li><a href="#qc1.python.P07">qc1.python.P07</a> <span class="ec-tier pref">Preferred</span> Can demonstrate basic familiarity with NumPy, including creating simple arrays and performing basic element-wise operations</li>
+      </ul>
+      <h3 id="w02d4"><a href="../weeks/week-02/day-4-collections-and-pandas.html">Week 2 · Day 4 — Collections &amp; pandas</a></h3>
+      <ul>
+        <li><a href="#qc1.python.P05">qc1.python.P05</a> <span class="ec-tier pref">Preferred</span> Can use collections from the collections module such as Counter or deque.</li>
+        <li><a href="#qc1.python.P09">qc1.python.P09</a> <span class="ec-tier pref">Preferred</span> Can load data into a Pandas DataFrame and perform simple inspections such as viewing rows, checking column names, and summarizing data</li>
+        <li><a href="#qc1.python.S01">qc1.python.S01</a> <span class="ec-tier str">Stretch</span> Can use generator expressions.</li>
+      </ul>
+      <h3 id="w02d5"><a href="../weeks/week-02/day-5-review-matplotlib-and-mini-project.html">Week 2 · Day 5 — Review, Matplotlib &amp; mini-project</a></h3>
+      <ul>
+        <li><a href="#qc1.python.R11">qc1.python.R11</a> <span class="ec-tier req">Required</span> Define an abstract class that is extended by multiple classes that share similar state</li>
+        <li><a href="#qc1.python.R17">qc1.python.R17</a> <span class="ec-tier req">Required</span> Can use map, filter, and reduce to build functional-style data transformations and compare their performance to equivalent list comprehensions</li>
+        <li><a href="#qc1.python.P13">qc1.python.P13</a> <span class="ec-tier pref">Preferred</span> Understands the uses of list comprehensions</li>
+        <li><a href="#qc1.python.S04">qc1.python.S04</a> <span class="ec-tier str">Stretch</span> Able to write and explain basic recursive functions</li>
+      </ul>
+    </section>
+
+    <section class="step" id="agile">
+      <div class="tag">Section</div>
+      <h2>Agile</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc1.agile.R01"><td><input type="checkbox" data-ec="qc1.agile.R01" aria-label="Done: qc1.agile.R01"></td><td><code>qc1.agile.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the difference between iterative and linear SDLC techniques.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.R02"><td><input type="checkbox" data-ec="qc1.agile.R02" aria-label="Done: qc1.agile.R02"></td><td><code>qc1.agile.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Explain the benefits of using the Agile process.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.R03"><td><input type="checkbox" data-ec="qc1.agile.R03" aria-label="Done: qc1.agile.R03"></td><td><code>qc1.agile.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the scrum ceremonies.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.R04"><td><input type="checkbox" data-ec="qc1.agile.R04" aria-label="Done: qc1.agile.R04"></td><td><code>qc1.agile.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the phases of SDLC.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.R05"><td><input type="checkbox" data-ec="qc1.agile.R05" aria-label="Done: qc1.agile.R05"></td><td><code>qc1.agile.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Participate in developing a sprint backlog</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.P01"><td><input type="checkbox" data-ec="qc1.agile.P01" aria-label="Done: qc1.agile.P01"></td><td><code>qc1.agile.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Describe the scrum process.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.P02"><td><input type="checkbox" data-ec="qc1.agile.P02" aria-label="Done: qc1.agile.P02"></td><td><code>qc1.agile.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Participate in at least one scrum ceremony (e.g. sprint planning, daily stand-up, sprint review, retrospective) and demonstrate understanding of their purpose and outcomes.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.P03"><td><input type="checkbox" data-ec="qc1.agile.P03" aria-label="Done: qc1.agile.P03"></td><td><code>qc1.agile.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Develop a user story by breaking down its components (e.g. role, feature, benefit) and create tasks to complete it.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.S01"><td><input type="checkbox" data-ec="qc1.agile.S01" aria-label="Done: qc1.agile.S01"></td><td><code>qc1.agile.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Describe story pointing and burndown charts.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.agile.S02"><td><input type="checkbox" data-ec="qc1.agile.S02" aria-label="Done: qc1.agile.S02"></td><td><code>qc1.agile.S02</code></td><td><span class="ec-tier str">Stretch</span></td><td>Demonstrate knowledge of velocity.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="git">
+      <div class="tag">Section</div>
+      <h2>Git</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc1.git.R01"><td><input type="checkbox" data-ec="qc1.git.R01" aria-label="Done: qc1.git.R01"></td><td><code>qc1.git.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the purpose of git.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R02"><td><input type="checkbox" data-ec="qc1.git.R02" aria-label="Done: qc1.git.R02"></td><td><code>qc1.git.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the difference between git and a git-based cloud service provider.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R03"><td><input type="checkbox" data-ec="qc1.git.R03" aria-label="Done: qc1.git.R03"></td><td><code>qc1.git.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Clone an existing repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R04"><td><input type="checkbox" data-ec="qc1.git.R04" aria-label="Done: qc1.git.R04"></td><td><code>qc1.git.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Utilize a command line interface to add and commit to a local repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R05"><td><input type="checkbox" data-ec="qc1.git.R05" aria-label="Done: qc1.git.R05"></td><td><code>qc1.git.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Utilize a command line interface to push to and pull from a remote repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R06"><td><input type="checkbox" data-ec="qc1.git.R06" aria-label="Done: qc1.git.R06"></td><td><code>qc1.git.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Describe a simple git workflow to publish local changes to a remote repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R07"><td><input type="checkbox" data-ec="qc1.git.R07" aria-label="Done: qc1.git.R07"></td><td><code>qc1.git.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the function of branching in a git repository, and how it differs from forking a repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R08"><td><input type="checkbox" data-ec="qc1.git.R08" aria-label="Done: qc1.git.R08"></td><td><code>qc1.git.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Create a branch on an existing repository, commit changes to it, and push it to the remote repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R09"><td><input type="checkbox" data-ec="qc1.git.R09" aria-label="Done: qc1.git.R09"></td><td><code>qc1.git.R09</code></td><td><span class="ec-tier req">Required</span></td><td>Create a pull or merge request through a git-based cloud service provider to merge two branches together while resolving any conflicts.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R10"><td><input type="checkbox" data-ec="qc1.git.R10" aria-label="Done: qc1.git.R10"></td><td><code>qc1.git.R10</code></td><td><span class="ec-tier req">Required</span></td><td>Using a command line interface, switch between branches of a repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R11"><td><input type="checkbox" data-ec="qc1.git.R11" aria-label="Done: qc1.git.R11"></td><td><code>qc1.git.R11</code></td><td><span class="ec-tier req">Required</span></td><td>Describe common git workflow patterns and branching strategies (e.g. git flow) used by teams on collaborative projects, and their benefits.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R12"><td><input type="checkbox" data-ec="qc1.git.R12" aria-label="Done: qc1.git.R12"></td><td><code>qc1.git.R12</code></td><td><span class="ec-tier req">Required</span></td><td>Explain why merge conflicts happen, and resolve them while merging two branches using a command line interface.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.R13"><td><input type="checkbox" data-ec="qc1.git.R13" aria-label="Done: qc1.git.R13"></td><td><code>qc1.git.R13</code></td><td><span class="ec-tier req">Required</span></td><td>Describe the purpose of rebase, fast-forward, and squash options when merging.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P01"><td><input type="checkbox" data-ec="qc1.git.P01" aria-label="Done: qc1.git.P01"></td><td><code>qc1.git.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Utilize a .gitignore file to prevent build files from being committed to a repo.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P02"><td><input type="checkbox" data-ec="qc1.git.P02" aria-label="Done: qc1.git.P02"></td><td><code>qc1.git.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Utilize a command line interface to initialize a new local git repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P03"><td><input type="checkbox" data-ec="qc1.git.P03" aria-label="Done: qc1.git.P03"></td><td><code>qc1.git.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Use git stash to save code changes without committing and git stash pop to restore those changes.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P04"><td><input type="checkbox" data-ec="qc1.git.P04" aria-label="Done: qc1.git.P04"></td><td><code>qc1.git.P04</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Using git diff, inspect a file for changes across branches prior to creating a merge request.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P05"><td><input type="checkbox" data-ec="qc1.git.P05" aria-label="Done: qc1.git.P05"></td><td><code>qc1.git.P05</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Using a command line interface, navigate a repository&#x27;s commit history to branch from a previous commit.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.P06"><td><input type="checkbox" data-ec="qc1.git.P06" aria-label="Done: qc1.git.P06"></td><td><code>qc1.git.P06</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Complete a rebase, fast-forward, and/or squash merge.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.S01"><td><input type="checkbox" data-ec="qc1.git.S01" aria-label="Done: qc1.git.S01"></td><td><code>qc1.git.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Utilize CLI flags to combine the add and commit steps.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.S02"><td><input type="checkbox" data-ec="qc1.git.S02" aria-label="Done: qc1.git.S02"></td><td><code>qc1.git.S02</code></td><td><span class="ec-tier str">Stretch</span></td><td>Utilize a command line interface to view the current state of a local repository.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.git.S03"><td><input type="checkbox" data-ec="qc1.git.S03" aria-label="Done: qc1.git.S03"></td><td><code>qc1.git.S03</code></td><td><span class="ec-tier str">Stretch</span></td><td>Utilize a command line interface to view a log of recent commits.</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="python">
+      <div class="tag">Section</div>
+      <h2>Python</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc1.python.R01"><td><input type="checkbox" data-ec="qc1.python.R01" aria-label="Done: qc1.python.R01"></td><td><code>qc1.python.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Executes and describes basic programming constructs</td><td><a href="../weeks/week-01/day-3-python-basics.html">W1 · D3</a></td></tr>
+          <tr id="qc1.python.R02"><td><input type="checkbox" data-ec="qc1.python.R02" aria-label="Done: qc1.python.R02"></td><td><code>qc1.python.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Utilizes basic troubleshooting skills</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.R03"><td><input type="checkbox" data-ec="qc1.python.R03" aria-label="Done: qc1.python.R03"></td><td><code>qc1.python.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Understands control flow, variable scopes, functions/methods and parameters</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R04"><td><input type="checkbox" data-ec="qc1.python.R04" aria-label="Done: qc1.python.R04"></td><td><code>qc1.python.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Uses appropriate data types and can elaborate on all basic Python datatypes</td><td><a href="../weeks/week-01/day-4-python-data-types.html">W1 · D4</a></td></tr>
+          <tr id="qc1.python.R05"><td><input type="checkbox" data-ec="qc1.python.R05" aria-label="Done: qc1.python.R05"></td><td><code>qc1.python.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Explain the advantages and benefits of using the Python Language</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.python.R06"><td><input type="checkbox" data-ec="qc1.python.R06" aria-label="Done: qc1.python.R06"></td><td><code>qc1.python.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Understands how and when to apply different conditional logic based on problem set requirements</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R07"><td><input type="checkbox" data-ec="qc1.python.R07" aria-label="Done: qc1.python.R07"></td><td><code>qc1.python.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Explain, elaborate, and incorporate the 4 OOP principles: abstraction, encapsulation, polymorphism, inheritance</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R08"><td><input type="checkbox" data-ec="qc1.python.R08" aria-label="Done: qc1.python.R08"></td><td><code>qc1.python.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Knows the difference between method overloading and method overriding</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R09"><td><input type="checkbox" data-ec="qc1.python.R09" aria-label="Done: qc1.python.R09"></td><td><code>qc1.python.R09</code></td><td><span class="ec-tier req">Required</span></td><td>Create and invoke constructors to instantiate objects</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R10"><td><input type="checkbox" data-ec="qc1.python.R10" aria-label="Done: qc1.python.R10"></td><td><code>qc1.python.R10</code></td><td><span class="ec-tier req">Required</span></td><td>Explain the difference between classes and objects</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R11"><td><input type="checkbox" data-ec="qc1.python.R11" aria-label="Done: qc1.python.R11"></td><td><code>qc1.python.R11</code></td><td><span class="ec-tier req">Required</span></td><td>Define an abstract class that is extended by multiple classes that share similar state</td><td><a href="../weeks/week-02/day-5-review-matplotlib-and-mini-project.html">W2 · D5</a></td></tr>
+          <tr id="qc1.python.R12"><td><input type="checkbox" data-ec="qc1.python.R12" aria-label="Done: qc1.python.R12"></td><td><code>qc1.python.R12</code></td><td><span class="ec-tier req">Required</span></td><td>Override methods within a child class that extends a parent class</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R13"><td><input type="checkbox" data-ec="qc1.python.R13" aria-label="Done: qc1.python.R13"></td><td><code>qc1.python.R13</code></td><td><span class="ec-tier req">Required</span></td><td>Explain encapsulation with the naming convention-based approach, similar to access modifiers</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R14"><td><input type="checkbox" data-ec="qc1.python.R14" aria-label="Done: qc1.python.R14"></td><td><code>qc1.python.R14</code></td><td><span class="ec-tier req">Required</span></td><td>Exhibits understanding of unit testing and how to test Python applications with either pytest or another module</td><td><a href="../weeks/week-02/day-3-pytest-and-numpy.html">W2 · D3</a></td></tr>
+          <tr id="qc1.python.R15"><td><input type="checkbox" data-ec="qc1.python.R15" aria-label="Done: qc1.python.R15"></td><td><code>qc1.python.R15</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain and implement multiple inheritance in Python</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.R16"><td><input type="checkbox" data-ec="qc1.python.R16" aria-label="Done: qc1.python.R16"></td><td><code>qc1.python.R16</code></td><td><span class="ec-tier req">Required</span></td><td>Understands and applies decorators for logging and timing</td><td><a href="../weeks/week-02/day-3-pytest-and-numpy.html">W2 · D3</a></td></tr>
+          <tr id="qc1.python.R17"><td><input type="checkbox" data-ec="qc1.python.R17" aria-label="Done: qc1.python.R17"></td><td><code>qc1.python.R17</code></td><td><span class="ec-tier req">Required</span></td><td>Can use map, filter, and reduce to build functional-style data transformations and compare their performance to equivalent list comprehensions</td><td><a href="../weeks/week-02/day-5-review-matplotlib-and-mini-project.html">W2 · D5</a></td></tr>
+          <tr id="qc1.python.R18"><td><input type="checkbox" data-ec="qc1.python.R18" aria-label="Done: qc1.python.R18"></td><td><code>qc1.python.R18</code></td><td><span class="ec-tier req">Required</span></td><td>Can parse and serialize data using the json module, including loading from and writing to files</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.R19"><td><input type="checkbox" data-ec="qc1.python.R19" aria-label="Done: qc1.python.R19"></td><td><code>qc1.python.R19</code></td><td><span class="ec-tier req">Required</span></td><td>Demonstrate strong debugging capabilities by reading a stack trace and use IDE debugging tools</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.R20"><td><input type="checkbox" data-ec="qc1.python.R20" aria-label="Done: qc1.python.R20"></td><td><code>qc1.python.R20</code></td><td><span class="ec-tier req">Required</span></td><td>Know how and when to handle exceptions</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.R21"><td><input type="checkbox" data-ec="qc1.python.R21" aria-label="Done: qc1.python.R21"></td><td><code>qc1.python.R21</code></td><td><span class="ec-tier req">Required</span></td><td>Understands pip and how to install packages with pip</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+          <tr id="qc1.python.R22"><td><input type="checkbox" data-ec="qc1.python.R22" aria-label="Done: qc1.python.R22"></td><td><code>qc1.python.R22</code></td><td><span class="ec-tier req">Required</span></td><td>Knows how to read from and write to files</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.R23"><td><input type="checkbox" data-ec="qc1.python.R23" aria-label="Done: qc1.python.R23"></td><td><code>qc1.python.R23</code></td><td><span class="ec-tier req">Required</span></td><td>Demonstrates understanding of scope and namespaces</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.P01"><td><input type="checkbox" data-ec="qc1.python.P01" aria-label="Done: qc1.python.P01"></td><td><code>qc1.python.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can implement and use context managers via &#x27;with&#x27; and custom classes</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.P02"><td><input type="checkbox" data-ec="qc1.python.P02" aria-label="Done: qc1.python.P02"></td><td><code>qc1.python.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Able to test edge cases and use mocking libraries in unit tests</td><td><a href="../weeks/week-02/day-3-pytest-and-numpy.html">W2 · D3</a></td></tr>
+          <tr id="qc1.python.P03"><td><input type="checkbox" data-ec="qc1.python.P03" aria-label="Done: qc1.python.P03"></td><td><code>qc1.python.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Able to use logging module and describe the different logging levels</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+          <tr id="qc1.python.P04"><td><input type="checkbox" data-ec="qc1.python.P04" aria-label="Done: qc1.python.P04"></td><td><code>qc1.python.P04</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain Python&#x27;s &quot;Call by Object Reference&quot; or &quot;Call by assignment&quot; system</td><td><a href="../weeks/week-01/day-3-python-basics.html">W1 · D3</a></td></tr>
+          <tr id="qc1.python.P05"><td><input type="checkbox" data-ec="qc1.python.P05" aria-label="Done: qc1.python.P05"></td><td><code>qc1.python.P05</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can use collections from the collections module such as Counter or deque.</td><td><a href="../weeks/week-02/day-4-collections-and-pandas.html">W2 · D4</a></td></tr>
+          <tr id="qc1.python.P06"><td><input type="checkbox" data-ec="qc1.python.P06" aria-label="Done: qc1.python.P06"></td><td><code>qc1.python.P06</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can utilize the re module to format text with regular expressions</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+          <tr id="qc1.python.P07"><td><input type="checkbox" data-ec="qc1.python.P07" aria-label="Done: qc1.python.P07"></td><td><code>qc1.python.P07</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can demonstrate basic familiarity with NumPy, including creating simple arrays and performing basic element-wise operations</td><td><a href="../weeks/week-02/day-3-pytest-and-numpy.html">W2 · D3</a></td></tr>
+          <tr id="qc1.python.P08"><td><input type="checkbox" data-ec="qc1.python.P08" aria-label="Done: qc1.python.P08"></td><td><code>qc1.python.P08</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain what garbage collection is in Python and identify when objects become eligible for collection</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.python.P09"><td><input type="checkbox" data-ec="qc1.python.P09" aria-label="Done: qc1.python.P09"></td><td><code>qc1.python.P09</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can load data into a Pandas DataFrame and perform simple inspections such as viewing rows, checking column names, and summarizing data</td><td><a href="../weeks/week-02/day-4-collections-and-pandas.html">W2 · D4</a></td></tr>
+          <tr id="qc1.python.P10"><td><input type="checkbox" data-ec="qc1.python.P10" aria-label="Done: qc1.python.P10"></td><td><code>qc1.python.P10</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can create, activate, and deactivate a virtual environment with the necessary packages</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+          <tr id="qc1.python.P11"><td><input type="checkbox" data-ec="qc1.python.P11" aria-label="Done: qc1.python.P11"></td><td><code>qc1.python.P11</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Explains interpreter vs. compiler differences</td><td><a href="../weeks/week-01/day-2-orientation-agile-and-git.html">W1 · D2</a></td></tr>
+          <tr id="qc1.python.P12"><td><input type="checkbox" data-ec="qc1.python.P12" aria-label="Done: qc1.python.P12"></td><td><code>qc1.python.P12</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Knows Python modules (math, logging, json, re, pylint)</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+          <tr id="qc1.python.P13"><td><input type="checkbox" data-ec="qc1.python.P13" aria-label="Done: qc1.python.P13"></td><td><code>qc1.python.P13</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Understands the uses of list comprehensions</td><td><a href="../weeks/week-02/day-5-review-matplotlib-and-mini-project.html">W2 · D5</a></td></tr>
+          <tr id="qc1.python.P14"><td><input type="checkbox" data-ec="qc1.python.P14" aria-label="Done: qc1.python.P14"></td><td><code>qc1.python.P14</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Good understanding of functional programming (lambdas, higher-order functions, functions as variables, pure vs. impure functions)</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.P15"><td><input type="checkbox" data-ec="qc1.python.P15" aria-label="Done: qc1.python.P15"></td><td><code>qc1.python.P15</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Able to utilize and describe different file handling modes</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.P16"><td><input type="checkbox" data-ec="qc1.python.P16" aria-label="Done: qc1.python.P16"></td><td><code>qc1.python.P16</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Understands the difference between &#x27;is&#x27; and &#x27;==&#x27; in Python</td><td><a href="../weeks/week-01/day-3-python-basics.html">W1 · D3</a></td></tr>
+          <tr id="qc1.python.S01"><td><input type="checkbox" data-ec="qc1.python.S01" aria-label="Done: qc1.python.S01"></td><td><code>qc1.python.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Can use generator expressions.</td><td><a href="../weeks/week-02/day-4-collections-and-pandas.html">W2 · D4</a></td></tr>
+          <tr id="qc1.python.S02"><td><input type="checkbox" data-ec="qc1.python.S02" aria-label="Done: qc1.python.S02"></td><td><code>qc1.python.S02</code></td><td><span class="ec-tier str">Stretch</span></td><td>Able to use and elaborate on Namespaces in Python</td><td><a href="../weeks/week-01/day-4-python-data-types.html">W1 · D4</a></td></tr>
+          <tr id="qc1.python.S03"><td><input type="checkbox" data-ec="qc1.python.S03" aria-label="Done: qc1.python.S03"></td><td><code>qc1.python.S03</code></td><td><span class="ec-tier str">Stretch</span></td><td>Can use Python&#x27;s zip(), enumerate(), and map() effectively</td><td><a href="../weeks/week-01/day-5-control-flow-functions-and-classes.html">W1 · D5</a></td></tr>
+          <tr id="qc1.python.S04"><td><input type="checkbox" data-ec="qc1.python.S04" aria-label="Done: qc1.python.S04"></td><td><code>qc1.python.S04</code></td><td><span class="ec-tier str">Stretch</span></td><td>Able to write and explain basic recursive functions</td><td><a href="../weeks/week-02/day-5-review-matplotlib-and-mini-project.html">W2 · D5</a></td></tr>
+          <tr id="qc1.python.S05"><td><input type="checkbox" data-ec="qc1.python.S05" aria-label="Done: qc1.python.S05"></td><td><code>qc1.python.S05</code></td><td><span class="ec-tier str">Stretch</span></td><td>Builds a file-driven program that reads, processes, and writes structured data</td><td><a href="../weeks/week-02/day-2-exceptions-files-and-json.html">W2 · D2</a></td></tr>
+          <tr id="qc1.python.S06"><td><input type="checkbox" data-ec="qc1.python.S06" aria-label="Done: qc1.python.S06"></td><td><code>qc1.python.S06</code></td><td><span class="ec-tier str">Stretch</span></td><td>Refactors a procedural script into modular structured code</td><td><a href="../weeks/week-02/day-1-modules-packaging-and-pip.html">W2 · D1</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training</footer>
+<script>
+(function () {
+  var KEY = "tc_exit_qc1";
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("input[data-ec]"));
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function paint() {
+    var n = 0;
+    boxes.forEach(function (b) { var on = !!state[b.getAttribute("data-ec")]; b.checked = on; var tr = b.closest("tr"); if (tr) tr.classList.toggle("ec-done", on); if (on) n++; });
+    var c = document.getElementById("ec-count"); if (c) c.textContent = n + " of " + boxes.length + " ticked";
+  }
+  boxes.forEach(function (b) { b.addEventListener("change", function () { var id = b.getAttribute("data-ec"); if (b.checked) state[id] = 1; else delete state[id]; save(); paint(); }); });
+  var r = document.getElementById("ec-reset"); if (r) r.addEventListener("click", function () { state = {}; save(); paint(); });
+  paint();
+})();
+</script>
+</body>
+</html>

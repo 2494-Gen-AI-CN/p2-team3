@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w10d3">
+<title>W10·D3 — Chains &amp; structured output | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Chains &amp; structured output: answers that cite their sources and leave a record</h1>
+        <div class="meta">
+          <span><b>Week 10</b> · Day 3</span>
+          <span>Wed Dec 16, 2026</span>
+          <span>LangGraph &amp; agentic AI</span>
+          <span><b>~40 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-07 · python 3.12.10 · langchain-core 1.9.0 · langchain 1.5.2 · langchain-aws 1.10.0 · langchain-classic 1.1.0 · pydantic 2.14.4</span>
+        </div>
+        <p class="summary">This page starts from Tuesday's result: a chain that cleans a customer's message,
+        retrieves help-centre articles and answers with a plain string. It keeps every value the chain makes in one
+        growing dict, asks the model for a structured answer that names its sources, checks those sources against
+        what was retrieved, masks contact details, routes off-topic messages and writes one log line per answer.
+        The curriculum names four of the topics after old LangChain classes; the page teaches their current form
+        and how to port old code. Afterwards you can explain structured output, citation checks, masking, routing
+        and what an audit record holds.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">SequentialChain</div>
+        <h2>Named outputs: one dict that grows step by step</h2>
+        <p>Tuesday's page ended with a chain that cleans a customer's message, retrieves help-centre articles and
+        returns the answer as one string. Nobody can check that string afterwards. This step keeps every value the
+        chain makes on the way, so later steps can cite, check and log them.</p>
+        <h3>From one string to a dict of named values</h3>
+        <p>Tuesday's two-step chain passed one string from step to step. The cleaning chain returned a question, the
+        retrieval chain turned it into an answer, and the values in between were used once and thrown away: the
+        clean question, the list of retrieved documents and the context text built from them. To ask "which
+        articles did this answer read?" you need those values at the end.</p>
+        <p>The curriculum names this topic after an old class, the named-output sequential chain. Each chain inside
+        it read named inputs and wrote named outputs, so a later chain could read any earlier value by name. The
+        class itself listed those names as its <code>input_variables</code> and
+        <code>output_variables</code>.<sup class="cite"><a href="#src-1">1</a></sup>
+        LangChain 1.x moved it, with the other legacy chains, to the separate package
+        <code>langchain-classic</code>.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <h3>RunnablePassthrough.assign adds one key per step</h3>
+        <p>The current form is a dict that grows. <code>RunnablePassthrough.assign</code> takes keyword arguments,
+        each a key and a runnable, and will "Merge the Dict input with the output produced by the mapping
+        argument".<sup class="cite"><a href="#src-3">3</a></sup> In plain words: it runs each runnable on the dict it
+        receives, adds the results under the new keys and passes the whole dict on. Calling <code>.assign</code>
+        again on the result adds one more key.</p>
+<pre><code>def make_rag_chain():
+    """Return a chain that adds docs, context and a cited answer to a question dict."""
+    model = make_model()
+    retriever = make_retriever()
+    rewriter = make_rewriter(model)
+    find = RunnableLambda(lambda x: multi_query_retrieve(x["question"], retriever, rewriter))
+    return (
+        RunnablePassthrough.assign(docs=find)
+        .assign(context=lambda x: format_docs(x["docs"]))
+        .assign(answer=ANSWER_PROMPT | model.with_structured_output(CitedAnswer))
+    )
+
+
+def make_full_chain():
+    """Return a chain that cleans a message, then answers it with named outputs."""
+    return RunnablePassthrough.assign(question=make_clean_chain()) | make_rag_chain()</code></pre>
+        <p>The <code>return ( ... )</code> parentheses let one expression run over several lines, so each
+        <code>.assign</code> sits on its own line. Read the steps top to bottom:</p>
+        <ul>
+          <li><code>question</code>: the cleaning chain from Tuesday turns <code>message</code> into one clear
+          question.</li>
+          <li><code>docs</code>: <code>find</code> runs multi-query retrieval on that question.</li>
+          <li><code>context</code>: <code>format_docs</code> joins the documents into text, each block led by its
+          id in square brackets.</li>
+          <li><code>answer</code>: the answer prompt and the model write a structured answer, which step 2
+          explains.</li>
+        </ul>
+<pre><code>from chatbot import make_full_chain
+
+result = make_full_chain().invoke({"message": "my money hasnt come back from the return"})
+print(list(result))
+print(result["question"])
+print([d.metadata["source"] for d in result["docs"]])
+print(result["answer"].sources)</code></pre>
+<pre class="out">['message', 'question', 'docs', 'context', 'answer']
+Has my refund for the return been processed yet?
+['kb-012', 'kb-019', 'kb-015']
+['kb-012']</pre>
+        <p><code>list(result)</code> lists a dict's keys in the order they were added, so the first line shows
+        the input key and then one key per step, in step order. The question's wording varies between runs, and
+        the answer cites <code>kb-012</code>, Refund timelines.</p>
+        <p>The answer prompt takes only <code>context</code> and <code>question</code>. A prompt reads the keys it
+        names and ignores the rest, so <code>ANSWER_PROMPT</code> works on the grown dict without a
+        change.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <h3>The seam moves when the input becomes a dict</h3>
+        <p>Tuesday's page joined two chains where one's output was the next one's input. The same rule applies
+        here, and the input is now a dict. Tuesday's retrieval step was <code>lambda question:
+        multi_query_retrieve(question, ...)</code>. Fed the whole dict, that lambda hands the dict to the rewriter
+        and the retriever, which want a string, and the search fails. The new <code>find</code> reads one key,
+        <code>x["question"]</code>, so the shapes meet again.</p>
+        <p>The keys are now an agreement between steps. The printing loop and the log in step 6 read
+        <code>question</code>, <code>docs</code> and <code>answer</code> by name, so a step that renamed or
+        dropped one would break them with a <code>KeyError</code>. The chain's rule is that no step deletes a
+        key; each one only adds.</p>
+        <h3>What the grown dict costs</h3>
+        <p>Every value travels to the end, including the full context text and the <code>Document</code> objects
+        with their article text. The result is large, and some of what it holds must never be written to a log,
+        such as personal details a customer typed.<sup class="cite"><a href="#src-3">3</a></sup><sup class="cite"><a href="#src-5">5</a></sup>
+        Step 6 picks only a few plain values out of it.</p>
+        <p>You recognise the two forms on sight:</p>
+        <table>
+          <thead><tr><th>Form</th><th>What it looks like</th></tr></thead>
+          <tbody>
+            <tr><td>Old</td><td><code>SequentialChain(chains=[clean_chain, answer_chain], input_variables=["message"], output_variables=["question", "answer"])</code></td></tr>
+            <tr><td>Current</td><td><code>RunnablePassthrough.assign(question=clean) | RunnablePassthrough.assign(docs=find).assign(context=...).assign(answer=...)</code></td></tr>
+          </tbody>
+        </table>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The chain now keeps every intermediate value under its own key instead of passing one string.</li>
+          <li>Each assign call runs on the dict and adds one key; nothing is removed.</li>
+          <li>When the input becomes a dict, each step must read the one key it needs.</li>
+          <li>The grown dict is large and holds text a log must not keep.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The old SequentialChain let each step write named outputs that later steps could read, unlike the
+          simple version that passed one string along. Today I get the same thing with RunnablePassthrough.assign:
+          the chain carries one dict, and each assign adds a key such as question, docs, context or answer.</p>
+          <p>I keep the intermediate values because I can't check an answer without them. If the reply is wrong, I
+          want the cleaned question and the retrieved ids beside it, so I can tell a search problem from an
+          answering problem.</p>
+          <p>The keys become a contract. If one step renamed or dropped a key, everything downstream that reads it
+          by name would fail with a KeyError, so my steps only add keys.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Structured output</div>
+        <h2>Structured output design: a schema the model fills</h2>
+        <p>A string answer mixes the reply, the articles it used and whether it answered at all into one piece of
+        prose. A program cannot read that reliably. Structured output asks the model for named fields instead.</p>
+        <h3>A Pydantic model as the contract</h3>
+        <p>Pydantic is a Python library that checks data against a class. You write a class that inherits from
+        <code>BaseModel</code> and list its fields with type annotations, <code>name: type</code>; making an object
+        checks every value against those types.</p>
+        <p><code>Field(description=...)</code> attaches a sentence to a
+        field, and Pydantic writes it into the JSON schema it builds from the class, the machine-readable
+        description of the fields and their types.<sup class="cite"><a href="#src-6">6</a></sup>
+        LangChain's docs call Pydantic models the richest choice for structured output, with "field validation,
+        descriptions, and nested structures".<sup class="cite"><a href="#src-7">7</a></sup></p>
+<pre><code>"""Schemas the model fills through structured output."""
+from pydantic import BaseModel, Field
+
+
+class CitedAnswer(BaseModel):
+    """An answer to a customer with the ids of the articles it used."""
+    answer: str = Field(
+        description="The reply to the customer from the context only, or that you do not know."
+    )
+    sources: list[str] = Field(
+        description="The ids in square brackets in the context that the reply used, such as kb-012."
+    )
+    answered: bool = Field(description="False when the context does not hold the answer.")</code></pre>
+        <p>This is <code>schemas.py</code>. The answer is a string, the sources a list of strings
+        (<code>list[str]</code>), and the flag is <code>True</code> or <code>False</code> (<code>bool</code>). None
+        of the three has a default, so each is required: an object without one of them
+        cannot be made.<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <h3>with_structured_output returns an object</h3>
+        <p><code>with_structured_output(schema)</code> wraps a chat model in a runnable whose output is an object
+        of the schema's class, not a message.<sup class="cite"><a href="#src-8">8</a></sup></p>
+<pre><code>from chatbot import make_model
+from schemas import CitedAnswer
+
+structured = make_model().with_structured_output(CitedAnswer)
+result = structured.invoke(
+    "Context: [kb-012] Refunds reach your card in 5 to 10 business days. "
+    "Question: How long does a refund take?")
+print(repr(result))</code></pre>
+<pre class="out">CitedAnswer(answer='Refunds reach your card in 5 to 10 business days.', sources=['kb-012'], answered=True)</pre>
+        <p><code>repr</code> shows the class name and each field, as the REPL does when you type
+        <code>result</code>. The call took 0.7 seconds. The reply's wording varies between runs; what must hold is
+        <code>sources == ['kb-012']</code>, the id written in square brackets in the context. Code reads
+        <code>result.sources</code> as a list, with no text to search.</p>
+        <p>Some providers offer "dedicated structured output features" for this.<sup class="cite"><a href="#src-7">7</a></sup>
+        Nova Lite does not have one: its model card
+        lists Bedrock's structured outputs feature under "Not Supported".<sup class="cite"><a href="#src-9">9</a></sup><sup class="cite"><a href="#src-10">10</a></sup>
+        Bedrock returns the fields as one JSON object the schema asks for, and Pydantic builds the
+        <code>CitedAnswer</code> from it. The schema is a request the model can break. When a reply looks wrong,
+        <code>include_raw=True</code> returns "both the parsed output and the raw AI message" so you can read what
+        the model sent.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <h3>Field descriptions are the instructions</h3>
+        <p>The class docstring and every field description go into the schema the model
+        receives.<sup class="cite"><a href="#src-6">6</a></sup> The model reads them as instructions, which is why
+        the answer prompt's text did not change when the answer became structured. Wording matters, including the
+        example. A <code>sources</code> description that said "ids in square brackets" without "such as kb-012"
+        brought back <code>['[kb-012]']</code>, brackets included, in 15 of 15 refund answers. The example in the
+        description above brings the ids back bare.</p>
+        <h3>When the model breaks the schema</h3>
+        <p>An earlier version of the class described <code>answer</code> as "The reply to the customer, written
+        from the context only." It said nothing about what to write when the context holds no answer. With it, at
+        <code>temperature=0.2</code>, three kinds of result came back:</p>
+        <ul>
+          <li>Answerable questions (refund, parcel, password) never failed, 56 of 56.</li>
+          <li>"Do you sell gift cards?" came back with only <code>answered</code> filled in 38 of 80 calls, and
+          Pydantic raised <code>pydantic.ValidationError: 2 validation errors for CitedAnswer</code>, "Field
+          required" for <code>answer</code> and <code>sources</code>.<sup class="cite"><a href="#src-6">6</a></sup></li>
+          <li>"What is the weather in Toronto?" raised Bedrock's <code>ModelErrorException</code>, "The model
+          produced an invalid sequence as part of ToolUse", in 12 of 30 calls: the model could not finish the JSON
+          object.</li>
+        </ul>
+        <p>The fix was one description. With the <code>answer</code> wording above, "or that you do not know",
+        330 calls produced no failure, and the gift-card question came back with <code>answered=False</code> and
+        <code>sources=[]</code> in 101 of 105. Setting <code>temperature=0</code> instead also stopped the
+        gift-card failures, but both sampled replies to "Can I pay with a gift card?" were the text ".".</p>
+        <p>A retry is the other guard. LangChain's structured-output guide says pipe-based chains "have no
+        built-in retry mechanism for output parsing failures".<sup class="cite"><a href="#src-11">11</a></sup>
+        <code>with_retry(stop_after_attempt=3)</code> on a runnable retries it when it raises an
+        exception,<sup class="cite"><a href="#src-12">12</a></sup> and with the earlier wording it turned 20 of 20
+        gift-card calls into valid answers. Each retry is another paid model call, so fix the description first.</p>
+        <p>In older code the same job was done by <code>PydanticOutputParser</code>, with a
+        <code>{format_instructions}</code> variable in the prompt.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A Pydantic class names the fields, their types and which are required.</li>
+          <li>with_structured_output returns an object of that class instead of a message.</li>
+          <li>Field descriptions are instructions the model reads; their examples set the format.</li>
+          <li>On Nova Lite the schema is a request, so say what to write when there is no answer.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I define a Pydantic model with typed fields and a description on each, and call
+          with_structured_output on the chat model. It returns an object of my class, so my code reads
+          answer.sources as a list instead of parsing prose. The descriptions go into the schema the model sees, so
+          they are part of the prompt.</p>
+          <p>If the model leaves out a required field, Pydantic raises a validation error. On a model without
+          native structured outputs that happens: half my "I don't know" answers came back incomplete until the
+          answer description said what to write when the context has no answer. A retry also works, but it costs
+          extra calls.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Citing sources</div>
+        <h2>Citing sources and checking each citation</h2>
+        <p>The structured answer names its articles. This step reads those names, checks them against what the chain
+        actually retrieved and prints them for the customer.</p>
+        <h3>Why sources and answered are fields</h3>
+        <p>A support lead who reads an answer wants three things: the reply, the articles it came from and whether
+        the assistant answered at all. Ids written inside the prose ("see kb-012") would have to be found by
+        searching text, and the model words them differently each time. As a field, <code>sources</code> is a list a
+        program reads directly.</p>
+        <p><code>answered</code> turns "I do not know" into a flag. A program can count unanswered questions, or
+        show a different message, without reading the reply. The gift-card question is the test, because no article
+        covers gift cards:</p>
+<pre><code>gift = make_full_chain().invoke({"message": "Do you sell gift cards?"})
+print(repr(gift["answer"]))</code></pre>
+<pre class="out">CitedAnswer(answer='I do not know if we sell gift cards.', sources=[], answered=False)</pre>
+        <p>That refusal shape came back in 85 of 85 gift-card runs with the field descriptions of step 2. The
+        wording of <code>answer</code> can vary; what must hold is <code>answered=False</code> with an empty
+        <code>sources</code> list, a "no source" answer instead of an invented one.</p>
+        <h3>Checking a claim against the data</h3>
+        <p>"I used kb-012" is something the model says. Pydantic checks that <code>sources</code> is a list of
+        strings and that it is present;<sup class="cite"><a href="#src-6">6</a></sup> it cannot know whether
+        <code>kb-012</code> was among the articles the chain retrieved. The program does know, because the
+        retrieved documents sit in <code>result["docs"]</code>.</p>
+<pre><code>def unknown_sources(result):
+    """Return the cited ids that were not among the retrieved documents."""
+    retrieved = {doc.metadata["source"] for doc in result["docs"]}
+    return [s for s in result["answer"].sources if s not in retrieved]</code></pre>
+        <p>The first line is a set comprehension: the braces build a set, a collection that holds each value once
+        and answers <code>in</code> quickly. It holds the article id of every retrieved document. The list
+        comprehension keeps each cited id that is not in that set. An empty list means every citation was
+        retrieved, and every measured run of the chain returned <code>[]</code>.</p>
+        <p>Here is what a non-empty list catches. If a reworded description brought ids back as
+        <code>['[kb-012]']</code>, step 2's format drift, then <code>'[kb-012]'</code> is not in
+        <code>{'kb-012', 'kb-019', 'kb-015'}</code> and the function returns <code>['[kb-012]']</code>. The check
+        finds a broken description as well as an invented id.</p>
+        <p>This is validation at the boundary: treat the model's output like input from a user and check it at the
+        point where it enters your program. Three checks run on each answer:</p>
+        <ul>
+          <li>Pydantic checks the types and the required fields when the object is
+          made.<sup class="cite"><a href="#src-6">6</a></sup></li>
+          <li><code>unknown_sources</code> checks the cited ids against the retrieved ones.</li>
+          <li>The audit log of step 6 records both lists, so someone can check them later.</li>
+        </ul>
+        <p>The check has a limit. It catches an id that was never retrieved, but not a retrieved article that the
+        model cited without using. Only a reader comparing the reply with the article finds that.</p>
+        <h3>The loop prints the sources</h3>
+<pre><code>def main():
+    """Answer customer messages until an empty line."""
+    chain = make_full_chain()
+    while True:
+        message = input("Customer: ").strip()
+        if not message:
+            break
+        result = chain.invoke({"message": message})
+        print("Assistant:", result["answer"].answer)
+        print("Sources:", ", ".join(result["answer"].sources) or "none")
+        if unknown_sources(result):
+            print("Warning: cited ids that were not retrieved:", unknown_sources(result))</code></pre>
+<pre class="out">Customer: Do you sell gift cards?
+Assistant: I do not know if we sell gift cards.
+Sources: none
+Customer: </pre>
+        <p>The loop is Tuesday's, with the single print replaced by five lines. <code>", ".join([])</code> is the
+        empty string, which counts as false, and <code>or</code> returns its first operand that counts as true, so
+        an empty list prints <code>none</code>. For "my money hasnt come back from the return" the same line
+        prints <code>Sources: kb-012</code>. The warning line prints only when the check finds something.</p>
+        <p>The structured call runs on the same model as before, through Bedrock, and Nova Lite's model card lists
+        it as Active in us-east-1.<sup class="cite"><a href="#src-9">9</a></sup> The chain still makes three Nova
+        Lite calls per message: clean, rewrite and answer.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Sources as a list and answered as a flag let a program read what prose would hide.</li>
+          <li>The gift-card question must come back with answered False and no sources.</li>
+          <li>A cited id is a claim; compare it with the ids the chain actually retrieved.</li>
+          <li>The check misses a retrieved article cited without being used.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>I put sources and an answered flag in the schema because my code has to act on them. A list of ids can
+          be printed, logged and checked; ids buried in prose have to be parsed. The flag tells me when the assistant
+          said it didn't know, so I can count those.</p>
+          <p>I never trust the model's citations on their own. I compare the cited ids with the ids of the documents
+          the chain retrieved, and flag any that weren't retrieved. The model's output is untrusted input, so I
+          validate it at the boundary: Pydantic for the shape, my own check for the claim.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">TransformChain</div>
+        <h2>A function as a step: masking contact details</h2>
+        <p>Customers type email addresses and phone numbers into a chat. Those should reach neither the model nor
+        the log. This step adds a chain step that runs ordinary Python and no model.</p>
+        <h3>A plain function in the chain</h3>
+        <p>The curriculum names this topic after the old transform chain. It took <code>input_variables</code>,
+        <code>output_variables</code> and a <code>transform</code> function that received a dict and returned a
+        dict. It exists only in <code>langchain-classic</code>, and its reference page carries no deprecation
+        notice.<sup class="cite"><a href="#src-13">13</a></sup></p>
+        <p>The current form needs no class. <code>RunnableLambda</code> "converts a python callable into a
+        <code>Runnable</code>",<sup class="cite"><a href="#src-14">14</a></sup> and a lambda handed to
+        <code>assign</code> is turned into one for you. So the masking step is one <code>assign</code> line at the
+        front of the full chain:</p>
+<pre><code>def make_full_chain():
+    """Return a chain that masks and cleans a message, then answers it."""
+    return (
+        RunnablePassthrough.assign(message=lambda x: mask_contact(x["message"]))
+        .assign(question=make_clean_chain())
+        | make_rag_chain()
+    )</code></pre>
+        <p>The first line assigns to <code>message</code>, a key that already exists. Assigning to an existing
+        key replaces its value, so the message is masked in place and every later step reads the masked text. The
+        rest is step 1's chain.</p>
+        <h3>Two regular expressions</h3>
+        <p><code>mask_contact</code> lives in <code>audit.py</code> and uses Python's <code>re</code> module for
+        regular expressions, patterns that describe the shape of text.</p>
+<pre><code>import re
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+PHONE = re.compile(r"\+?\d[\d -]{7,}\d")
+
+
+def mask_contact(text):
+    """Replace email addresses and phone numbers with placeholders."""
+    return PHONE.sub("[phone]", EMAIL.sub("[email]", text))
+
+
+print(mask_contact("I am jane.doe@example.com, call 416-555-0199 about order 1042"))
+print(mask_contact("Order 1043 was placed on 2026-12-01 and still says waiting for payment"))
+print(mask_contact("Call (416) 555-0199 or 416.555.0199, or write to J.Doe+shop@mail.example.co.uk"))</code></pre>
+<pre class="out">I am [email], call [phone] about order 1042
+Order 1043 was placed on [phone] and still says waiting for payment
+Call (416) 555-0199 or 416.555.0199, or write to [email]</pre>
+        <p>The <code>r</code> before each pattern makes a raw string, in which "backslashes are not handled in any
+        special way", so <code>\d</code> reaches the regex engine intact.<sup class="cite"><a href="#src-15">15</a></sup>
+        The pieces of the two patterns read like this:</p>
+        <ul>
+          <li><code>\w</code> is a word character (letter, digit or underscore) and <code>\d</code> a digit; both
+          accept Unicode letters and digits in a <code>str</code> pattern.<sup class="cite"><a href="#src-15">15</a></sup></li>
+          <li><code>[...]</code> is any one of the characters inside, and <code>+</code> means one or more.</li>
+          <li><code>\+?</code> is an optional plus sign, and <code>{7,}</code> means seven or more.</li>
+        </ul>
+        <p>So <code>PHONE</code> wants a digit, seven or more digits, spaces or hyphens, then a digit: at least
+        nine characters. <code>sub</code> replaces "the leftmost non-overlapping occurrences" and returns the
+        string unchanged when nothing matches.<sup class="cite"><a href="#src-15">15</a></sup> The first line of
+        output is the goal: both contact details masked, and order <code>1042</code> kept, because four digits are
+        too short for <code>PHONE</code>.</p>
+        <h3>What a pattern misses</h3>
+        <p>The other two lines show the limit. A pattern sees only the shapes it was written for:</p>
+        <ul>
+          <li>The ISO date <code>2026-12-01</code> has ten characters of digits and hyphens, so it became
+          <code>[phone]</code>.</li>
+          <li>"(416) 555-0199" and "416.555.0199" passed through unmasked, because brackets and dots are not in
+          <code>[\d -]</code>.</li>
+          <li><code>EMAIL</code> swallows a sentence's final full stop: "jane@example.com." becomes
+          <code>[email]</code>.</li>
+        </ul>
+        <p>A tightened phone pattern fixes the first two:</p>
+<pre><code>PHONE = re.compile(r"\+?\(?\d(?:[ .()-]{0,2}\d){8,}")
+print(mask_contact("Order 1043 was placed on 2026-12-01 and still says waiting for payment"))
+print(mask_contact("Call (416) 555-0199 or 416.555.0199, or write to J.Doe+shop@mail.example.co.uk"))</code></pre>
+<pre class="out">Order 1043 was placed on 2026-12-01 and still says waiting for payment
+Call [phone] or [phone], or write to [email]</pre>
+        <p>It reads as nine or more digits, each pair split by at most two spaces, dots, brackets or hyphens.
+        <code>(?:...)</code> groups the separator and the digit so <code>{8,}</code> repeats the pair: one digit plus
+        eight pairs is nine digits. A date has only eight digits, one short.</p>
+        <p>The pattern still masks a 16-digit
+        card number, which is the safe direction, and still turns "2026-12-01 14 items" into "[phone] items". Neither
+        pattern matched anything in the 30 help-centre articles. Test a pattern on real-looking messages, including
+        the ones it must leave alone, such as <code>1042</code>.</p>
+        <h3>Why the mask runs first</h3>
+        <p>The mask is the first step of <code>make_full_chain</code>, so the cleaning prompt, the router, the answer
+        prompt and the log all see masked text. The cleaning step may carry the placeholder into its question, as in
+        one run: "Could you please provide an update on the status of my parcel with the email address [email]?" No
+        unmasked text reaches a model call.</p>
+        <p>Masking just before writing the log would keep the address out of the file but still send it to three
+        model calls. The OWASP logging guide asks that personal data be "removed, masked, sanitized, hashed, or
+        encrypted".<sup class="cite"><a href="#src-5">5</a></sup> Keeping only what the job needs is called data
+        minimisation: the order number stays because the support lead needs it.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The old transform chain is now any plain function in the chain, made a Runnable by RunnableLambda.</li>
+          <li>Assigning to message replaces it, so every later step reads masked text.</li>
+          <li>A regex masks only the shapes it was written for; test it on messages it must not change.</li>
+          <li>Mask as the first step, so no model call and no log line sees the address.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A transform step is a step that runs plain code instead of a model. In LangChain 1 I write it as a
+          function in the chain, usually an assign with a lambda. Masking emails and phone numbers is a good example:
+          two regular expressions replace them with placeholders.</p>
+          <p>The mask has to be the first step. If I masked only before logging, the address would still go to the
+          model in every call. Masking first means the model, the log and anything later only ever see the
+          placeholder.</p>
+          <p>Regular expressions miss shapes they weren't written for. My first phone pattern let bracketed numbers
+          through and masked dates, so I test patterns on realistic messages, including ones that must stay
+          unchanged, like an order number.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">LLMRouterChain</div>
+        <h2>Routing: a model picks the destination</h2>
+        <p>Ask the chain about the weather and it still searches the help centre, because a plain retriever always
+        returns <code>k</code> articles. Only the answer prompt's "say you do not know" rule stops a made-up reply. A
+        router decides before the search whether the message belongs to the help centre at all.</p>
+        <h3>A closed set of labels</h3>
+        <p>A router is a step that picks which branch of a program handles an input. The safest way to let a model
+        pick is to make it a classifier: it only labels the message from a closed set of names, and the program
+        maps each label to a fixed branch.</p>
+        <p><code>typing.Literal</code> declares such a set; it says the value is
+        "equivalent to one of the provided literals".<sup class="cite"><a href="#src-16">16</a></sup> Printed, the
+        schema sent to the model lists the field below as <code>"enum": ["help_centre", "other"]</code>, a list of
+        the only allowed values.</p>
+<pre><code>from typing import Literal
+
+
+class Route(BaseModel):
+    """Where the help centre should send a question."""
+    destination: Literal["help_centre", "other"] = Field(
+        description="help_centre for questions about orders, accounts, payments, delivery or "
+                    "the shop's app; other for anything else."
+    )
+
+
+ROUTE_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Decide where an online shop's help centre should send this question."),
+    ("human", "{question}"),
+])
+
+
+def make_router():
+    """Return a chain that labels a question help_centre or other."""
+    return ROUTE_PROMPT | make_model().with_structured_output(Route)</code></pre>
+        <p>The three pieces live in three files: the schema in <code>schemas.py</code>, the prompt in
+        <code>prompts.py</code> and <code>make_router</code> in <code>chatbot.py</code>. The description
+        holds the rule for each label, as step 2's descriptions did. Two strings side by side inside the brackets
+        are joined into one, which keeps each line under 100 characters. The prompt takes
+        <code>question</code>, the cleaned question, so the router never reads the customer's raw message.</p>
+        <p>A free-text answer such as "send it to billing" could be anything. A <code>Literal</code> gives the
+        program exactly two values to compare against, and Pydantic rejects anything else when the object is
+        made:</p>
+<pre><code>from schemas import Route
+
+Route(destination="weather")</code></pre>
+        <p>Run, that line raises a <code>ValidationError</code> from Pydantic whose message reads "Input should
+        be 'help_centre' or 'other'". The program never has to handle a third value.</p>
+        <h3>A function that returns a chain</h3>
+<pre><code>OTHER_REPLY = CitedAnswer(
+    answer="I can only help with questions about the shop.", sources=[], answered=False)
+
+
+def make_full_chain():
+    """Return a chain that masks, cleans and routes a message, then answers it."""
+    rag = make_rag_chain()
+    other = RunnablePassthrough.assign(docs=lambda x: [], answer=lambda x: OTHER_REPLY)
+    branch = RunnableLambda(lambda x: rag if x["route"].destination == "help_centre" else other)
+    return (
+        RunnablePassthrough.assign(message=lambda x: mask_contact(x["message"]))
+        .assign(question=make_clean_chain())
+        .assign(route=make_router())
+        | branch
+    )</code></pre>
+        <p>The key line is <code>branch</code>. "If a <code>RunnableLambda</code> returns an instance of
+        <code>Runnable</code>, that instance is invoked" on the same input.<sup class="cite"><a href="#src-14">14</a></sup>
+        So the lambda reads the label in <code>route</code> and returns one of two chains, and that chain runs on
+        the dict. <code>rag</code> is step 1's retrieval chain. <code>other</code> adds an empty <code>docs</code>
+        list and a fixed <code>CitedAnswer</code>, with no search and no model call.</p>
+<pre><code>weather = make_full_chain().invoke({"message": "What is the weather in Toronto?"})
+print(weather["route"].destination)
+print(list(weather))</code></pre>
+<pre class="out">other
+['message', 'question', 'route', 'docs', 'answer']</pre>
+        <p>The weather message took the <code>other</code> branch in 0.6 seconds; shop questions took 1.9 to 3.6.
+        Its keys lack <code>context</code>, because only <code>rag</code> adds it, so code that reads
+        <code>result["context"]</code> on this branch raises a <code>KeyError</code>. A shop question returns
+        <code>['message', 'question', 'route', 'docs', 'context', 'answer']</code>.</p>
+        <h3>What a router costs and how it fails</h3>
+        <p>Five calls per message, with the descriptions above, labelled these messages:</p>
+        <table>
+          <thead><tr><th>Message</th><th>Label</th><th>Calls with that label</th></tr></thead>
+          <tbody>
+            <tr><td>"What is the weather in Toronto?"</td><td><code>other</code></td><td>5 of 5</td></tr>
+            <tr><td>"Can you recommend a good laptop?"</td><td><code>other</code></td><td>5 of 5</td></tr>
+            <tr><td>"Do you sell gift cards?"</td><td><code>help_centre</code></td><td>5 of 5</td></tr>
+            <tr><td>"my app keeps crashing on checkout"</td><td><code>help_centre</code></td><td>5 of 5</td></tr>
+            <tr><td>"hi"</td><td><code>help_centre</code></td><td>4 of 5</td></tr>
+          </tbody>
+        </table>
+        <p>Gift cards are a shop question with no article, so they belong in <code>help_centre</code>, where the
+        answer says it does not know. "hi" is the misroute. Sent to <code>help_centre</code>, it costs a search and
+        gets a "do not know" reply. A shop question sent to <code>other</code> would get a useless fixed reply, so
+        for a shop assistant the first failure is the cheaper one. The <code>route</code> field of each log record
+        in step 6 shows every misroute.</p>
+        <p>The router also costs a call. A shop message now makes four Nova Lite calls (clean, route, rewrite,
+        answer) and an off-topic one two (clean, route). A small trained classifier, or a comparison of the
+        message's embedding with examples of each label, could route without a chat model.</p>
+        <p>The old router chain, <code>LLMRouterChain</code>, is deprecated since 0.2.12 and leaves in 2.0.0. Its
+        reference page names <code>create_agent</code>, Friday's topic, as the alternative, and its migration
+        example is this shape: a <code>Literal</code> destination, <code>with_structured_output</code> and a
+        <code>RunnableLambda</code> that picks the chain.<sup class="cite"><a href="#src-17">17</a></sup> In older code it reads
+        <code>MultiPromptChain(router_chain=LLMRouterChain.from_llm(llm, router_prompt),
+        destination_chains={...}, default_chain=...)</code>.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The model labels the question from a closed Literal set; the program maps each label to a branch.</li>
+          <li>A RunnableLambda that returns a chain runs that chain on the same dict.</li>
+          <li>The other branch skips the search and the model, and adds no context key.</li>
+          <li>A router costs one more call per message and can misroute, which the log shows.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A router decides which branch handles an input. I use the model as a classifier: it fills a schema
+          whose only field is a Literal of destinations, so it can only answer help_centre or other, and my code
+          maps each label to a fixed chain. Free text could say anything; a closed set I can compare against.</p>
+          <p>LLMRouterChain did this with a router prompt and a set of destination chains, and it's deprecated. Its
+          reference names create_agent as the alternative, and its migration example is the shape I use in
+          LangChain 1: with_structured_output over the Literal and a RunnableLambda that returns the chosen
+          chain.</p>
+          <p>For a shop assistant I'd rather an off-topic message go to the help centre, where the answer says it
+          doesn't know, than lose a real question to the fixed reply. I'd watch the route field in the log to
+          measure misroutes.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Audit trail</div>
+        <h2>Audit-trail logging for reliability</h2>
+        <p>The chain now cites, checks, masks and routes. None of that helps a support lead who reads a complaint a
+        month later unless each answer left a record. This step writes one.</p>
+        <h3>One record per answer</h3>
+        <p>An audit trail is a record kept for each answer that someone can read later to check what the system
+        did. The OWASP logging guide says a log entry should answer "when, where, who and
+        what".<sup class="cite"><a href="#src-5">5</a></sup> For the chatbot that is the time, the masked message,
+        the route, the clean question, the ids retrieved, the ids cited and whether it answered.</p>
+<pre><code>import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config import AUDIT_LOG
+
+
+def audit_record(result):
+    """Return the log record of one answer, plain values only."""
+    return {
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "message": result["message"],
+        "route": result["route"].destination,
+        "question": result["question"],
+        "retrieved": [doc.metadata["source"] for doc in result["docs"]],
+        "cited": result["answer"].sources,
+        "answered": result["answer"].answered,
+    }
+
+
+def write_log(record, path=AUDIT_LOG):
+    """Append one record to the audit log as a JSON line."""
+    Path(path).parent.mkdir(exist_ok=True)
+    with open(path, "a", encoding="utf-8") as log:
+        log.write(json.dumps(record) + "\n")</code></pre>
+        <p>This is <code>audit.py</code>, beside <code>mask_contact</code>. <code>AUDIT_LOG</code> in
+        <code>config.py</code> is <code>logs/audit.jsonl</code>, and <code>logs/</code> is listed in
+        <code>.gitignore</code> so the file never reaches GitHub. The loop calls
+        <code>write_log(audit_record(result))</code> after each <code>invoke</code>. Line by line:</p>
+        <ul>
+          <li><code>datetime.now(timezone.utc)</code> is the current time in UTC. Python 3.12 deprecated
+          <code>utcnow()</code> in its favour.<sup class="cite"><a href="#src-18">18</a></sup></li>
+          <li><code>isoformat(timespec="seconds")</code> writes it as text to the second, such as
+          <code>2026-12-07T19:36:44+00:00</code>.<sup class="cite"><a href="#src-18">18</a></sup></li>
+          <li><code>Path(path).parent.mkdir(exist_ok=True)</code> creates the <code>logs</code> folder and does
+          nothing if it exists.</li>
+          <li><code>open(path, "a", encoding="utf-8")</code> opens for appending: each write goes to the end and
+          nothing is erased. The <code>with</code> block closes the file when it ends.</li>
+        </ul>
+        <h3>JSON Lines and the plain-values rule</h3>
+        <p>The file uses JSON Lines: UTF-8 text, "Each Line is a Valid JSON Value", a <code>\n</code> after each,
+        the extension <code>.jsonl</code>, and in its own words "a great format for log
+        files".<sup class="cite"><a href="#src-19">19</a></sup> Each answer adds one line, so writing never has to
+        read or rewrite the file, and a reader can take one line at a time. <code>json.dumps</code> with no
+        <code>indent</code> writes the whole object on one line, which is what JSON Lines
+        needs.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <p>Only plain values go in: strings, lists of strings and a <code>True</code> or <code>False</code>. That is
+        a rule of <code>json.dumps</code>, which raises a <code>TypeError</code> for an object it does not know how
+        to write.<sup class="cite"><a href="#src-20">20</a></sup></p>
+<pre><code>json.dumps({"answer": result["answer"]})</code></pre>
+        <p>It raises <code>TypeError: Object of type CitedAnswer is not JSON serializable</code>, and a
+        <code>Document</code> fails the same way. That is why the record copies <code>answer.sources</code> and
+        <code>answer.answered</code> out of the object and turns <code>docs</code> into a list of ids. Passing
+        <code>default=str</code> or the whole <code>context</code> would put article text in the
+        log.</p>
+        <h3>What never goes in the log</h3>
+        <p>The OWASP guide lists what a log must not record directly, and says such values are "removed, masked,
+        sanitized, hashed, or encrypted":<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <ul>
+          <li>sensitive personal data and some forms of personally identifiable information (PII), such as an email
+          address or a phone number;</li>
+          <li>access tokens and authentication passwords;</li>
+          <li>encryption keys and other primary secrets;</li>
+          <li>payment card data.</li>
+        </ul>
+        <p>The message in the record is already masked, because the mask ran first. A message such as "my email is
+        jane.doe@example.com, where is my parcel?" is logged as "my email is [email], where is my parcel?". The
+        record also holds no answer text and no context: the ids point to the articles, and the articles are in
+        the help centre. The log is a record for people; it is not memory for the chatbot, which Thursday's page
+        adds.</p>
+        <h3>Reading the log: retrieved against cited</h3>
+        <p><code>tail -n 1</code> prints the last line of a file. After a run whose last message was the weather
+        question:</p>
+<pre><code>tail -n 1 logs/audit.jsonl</code></pre>
+<pre class="out">{"time": "2026-12-07T19:36:44+00:00", "message": "What is the weather in Toronto?", "route": "other", "question": "Can you provide information on the current weather conditions in Toronto?", "retrieved": [], "cited": [], "answered": false}</pre>
+        <p>The route is <code>other</code> and <code>retrieved</code> is empty: off-topic, and no search ran. JSON
+        writes Python's <code>False</code> as <code>false</code>. The gift-card record differs in two fields: its
+        route is <code>help_centre</code> and six ids were retrieved, with <code>cited</code> empty and
+        <code>answered</code> false. That line reads "searched, nothing usable".</p>
+        <p>Tuesday's page split a wrong answer into "retrieval missed" and "the answer ignored the context", and
+        checked it by rerunning the search. The log answers the same question from a file:</p>
+        <table>
+          <thead><tr><th>In the record</th><th>What it means</th></tr></thead>
+          <tbody>
+            <tr><td><code>route</code> is <code>other</code>, <code>retrieved</code> empty</td><td>off-topic: no search ran</td></tr>
+            <tr><td>the right article id is not in <code>retrieved</code></td><td>retrieval missed</td></tr>
+            <tr><td>the right id is in <code>retrieved</code> but not in <code>cited</code></td><td>the answer ignored the context</td></tr>
+            <tr><td>ids in <code>retrieved</code>, <code>cited</code> empty, <code>answered</code> false</td><td>searched, and no article held the answer</td></tr>
+          </tbody>
+        </table>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Each answer appends one record: time, masked message, route, question, retrieved and cited ids, answered.</li>
+          <li>JSON Lines puts one JSON object per line, so the log only ever grows at the end.</li>
+          <li>Only plain values go in; never personal data, secrets, answer text or context.</li>
+          <li>Retrieved against cited tells retrieval missed from answer ignored the context.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>For each answer I append one JSON line: a UTC timestamp, the masked message, the route, the cleaned
+          question, the retrieved ids, the cited ids and whether it answered. That covers when and what, and it's
+          enough to replay the decision without storing the answer text or the context.</p>
+          <p>It never holds personal data, tokens, passwords, keys or card numbers, so the message is masked before
+          it gets there. I use JSON Lines because each record is one line I can append without rewriting the file,
+          and tools can read it line by line.</p>
+          <p>When a customer complains, I compare retrieved with cited. If the right article wasn't retrieved, the
+          search missed; if it was retrieved but not cited, the answer step ignored it.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">MathChain</div>
+        <h2>The old math chain and the other older chains you will meet</h2>
+        <p>The last chain on the curriculum's list has no place in the help-centre chatbot, which never does
+        arithmetic. It still comes up in interviews and in older code, so this step explains what it did and maps
+        every old class on this page to its current form.</p>
+        <h3>What the old math chain did</h3>
+        <p>A language model writes the text most likely to come next. Asked "What is 15% of 80?", it writes
+        something that looks like an answer, and nothing in that process does the arithmetic. A figure it produces
+        is a guess, often right and sometimes not.</p>
+        <p>The old math chain, <code>LLMMathChain</code>, split the job. In its reference's words it "interprets a
+        prompt and executes python code to do math": the model turned the question into an expression, and a
+        program computed the expression.<sup class="cite"><a href="#src-21">21</a></sup> It is deprecated since 0.2.13 and leaves in 2.0.0.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <p>Executing what a model wrote carries its own risk. Handing model text to Python's <code>eval</code>
+        would run whatever the model wrote, with your program's permissions, so code that computes a model's
+        expression must accept arithmetic and nothing else. The reference names its replacement: an agent built
+        with <code>create_agent</code> that has a calculator tool, which the model asks for and your program runs,
+        the pattern Friday's page teaches.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <h3>Exact values come from code</h3>
+        <p>The math chain followed a rule this page uses twice. A value the program can know exactly should come
+        from the program, never from the model:</p>
+        <ul>
+          <li>The ids a chain retrieved are known to the program, so <code>unknown_sources</code> checks the model's
+          citations against them.</li>
+          <li>A figure such as 15% of 80 is 0.15 × 80 = 12 every time in code; a model only predicts the text
+          "12".</li>
+          <li>Which branch handles a message is chosen by the program from the model's label, never by free
+          text.</li>
+        </ul>
+        <p>The help-centre chatbot sidesteps arithmetic altogether. Its router sent "What is 15% of 80?" to
+        <code>other</code> in 5 of 5 calls, so the fixed reply answers it and the assistant never computes a
+        number.</p>
+        <h3>Older chain code you will meet</h3>
+        <p>Tutorials written before LangChain 1.0 import every chain on this page from one module. On the course
+        pins that module is gone:</p>
+<pre><code>import langchain.chains</code></pre>
+<pre class="out">ModuleNotFoundError: No module named 'langchain.chains'</pre>
+        <p>Version 1 moved the legacy chains to <code>langchain-classic</code>.<sup class="cite"><a href="#src-2">2</a></sup>
+        That package arrived with the course pins as a dependency, so the classic import does work:</p>
+<pre><code>from langchain_classic.chains import LLMMathChain, SequentialChain, TransformChain</code></pre>
+        <p>The line runs without an error, and the router chain imports from the same place. The router
+        and math chains are still deprecated for removal in
+        2.0.0.<sup class="cite"><a href="#src-17">17</a></sup><sup class="cite"><a href="#src-21">21</a></sup> The reference pages of the named-output and
+        transform chains show no deprecation notice, and both live only in the legacy
+        package.<sup class="cite"><a href="#src-1">1</a></sup><sup class="cite"><a href="#src-13">13</a></sup> Port
+        old code to the current forms:</p>
+        <div class="callout">
+          <div class="k">Older LangChain code you will meet</div>
+          <table>
+            <thead><tr><th>Old form</th><th>What it did</th><th>Current form</th></tr></thead>
+            <tbody>
+              <tr><td><code>SequentialChain(chains=[...], input_variables=[...], output_variables=[...])</code></td><td>each chain wrote named outputs for the next</td><td>a sequence of <code>RunnablePassthrough.assign</code> calls (step 1)</td></tr>
+              <tr><td><code>TransformChain(input_variables=["message"], output_variables=["message"], transform=mask_fn)</code></td><td>a plain function as a step</td><td><code>.assign(message=lambda x: mask_contact(x["message"]))</code> (step 4)</td></tr>
+              <tr><td><code>MultiPromptChain(router_chain=LLMRouterChain.from_llm(...), destination_chains={...})</code></td><td>a model picked the destination chain</td><td><code>with_structured_output(Route)</code> and a <code>RunnableLambda</code> (step 5)</td></tr>
+              <tr><td><code>LLMMathChain.from_llm(llm)</code></td><td>the model wrote an expression, a program computed it</td><td><code>create_agent</code> with a calculator tool (Friday)</td></tr>
+              <tr><td><code>PydanticOutputParser</code> with <code>{format_instructions}</code></td><td>asked for a schema in the prompt text</td><td><code>model.with_structured_output(CitedAnswer)</code> (step 2)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A model predicts text, so a number it computes is a guess.</li>
+          <li>The old math chain had the model write an expression and a program compute it.</li>
+          <li>Old chain imports fail on LangChain 1.x; the classic package works but is legacy.</li>
+          <li>Port each old chain to its current form instead of importing the classic one.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Language models predict text, so arithmetic they do in their heads is a guess. LLMMathChain had the
+          model write an expression and a program evaluate it. It's deprecated, and its reference names create_agent
+          with a calculator tool as the replacement: the model asks for the tool and my code runs it.</p>
+          <p>I'd never pass model output to eval, because that runs whatever the model wrote with my program's
+          permissions. The general rule is that anything the program can know exactly, a figure or the ids it
+          retrieved, comes from code and not from the model.</p>
+        </div>
+      </section>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t1" data-title="Named outputs" data-q="Tuesday&#x27;s retrieval step was &lt;code&gt;lambda question: multi_query_retrieve(question, retriever, rewriter)&lt;/code&gt;. The chain now carries a dict with &lt;code&gt;message&lt;/code&gt; and &lt;code&gt;question&lt;/code&gt;, and the printing loop and the log read &lt;code&gt;question&lt;/code&gt;, &lt;code&gt;docs&lt;/code&gt; and &lt;code&gt;answer&lt;/code&gt; by name. Which step adds the retrieved documents?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t1" value="0"> <code>RunnablePassthrough.assign(docs=lambda question: multi_query_retrieve(question, retriever, rewriter))</code></label></li>
+            <li><label><input type="radio" name="t1" value="1"> <code>RunnablePassthrough.assign(docs=lambda x: multi_query_retrieve(x["question"], retriever, rewriter))</code></label></li>
+            <li><label><input type="radio" name="t1" value="2"> <code>RunnableLambda(lambda x: {"docs": multi_query_retrieve(x["question"], retriever, rewriter)})</code></label></li>
+            <li><label><input type="radio" name="t1" value="3"> <code>RunnablePassthrough.assign(question=lambda x: multi_query_retrieve(x["question"], retriever, rewriter))</code></label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "The input is now a dict, so the step reads the one key it needs, &lt;code&gt;x[\"question\"]&lt;/code&gt;, and &lt;code&gt;assign&lt;/code&gt; adds the documents under &lt;code&gt;docs&lt;/code&gt; while every other key travels on. Tuesday's lambda would hand the whole dict to the rewriter and the retriever, which want a string, and a step that drops or replaces &lt;code&gt;question&lt;/code&gt; breaks every later reader of that key."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t2" data-title="Structured output design" data-q="The &lt;code&gt;answer&lt;/code&gt; field&#x27;s description reads &quot;The reply to the customer, written from the context only.&quot; Now &quot;Do you sell gift cards?&quot; raises &lt;code&gt;pydantic.ValidationError&lt;/code&gt;, &quot;Field required&quot; for &lt;code&gt;answer&lt;/code&gt; and &lt;code&gt;sources&lt;/code&gt;, on about half the calls, while refund questions never fail. What do you change first?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t2" value="0"> Reinstall <code>pydantic</code> and <code>langchain-aws</code>, since a broken install stops Pydantic building a <code>CitedAnswer</code>.</label></li>
+            <li><label><input type="radio" name="t2" value="1"> Set <code>temperature=0</code> on the model, so every call fills the three fields in the same way.</label></li>
+            <li><label><input type="radio" name="t2" value="2"> Wrap the call in <code>with_retry(stop_after_attempt=3)</code>, so a call that raises is simply tried again.</label></li>
+            <li><label><input type="radio" name="t2" value="3"> Change the <code>answer</code> description to say what to write when the context holds no answer.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 3, "explain": "Field descriptions are instructions the model reads, and the old one said nothing about a question the context cannot answer; adding \"or that you do not know\" stopped every failure in 330 calls. &lt;code&gt;temperature=0&lt;/code&gt; also stopped the failures but brought back the reply \".\", and a retry works but each one is another paid model call."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t3" data-title="Checking citations" data-q="Write &lt;code&gt;unknown_citations(record)&lt;/code&gt;, the citation check run on one logged answer. &lt;code&gt;record&lt;/code&gt; is a dict whose &lt;code&gt;&quot;retrieved&quot;&lt;/code&gt; and &lt;code&gt;&quot;cited&quot;&lt;/code&gt; keys each hold a list of article ids. Return a list of the cited ids that are not among the retrieved ones, in the order they were cited, or &lt;code&gt;[]&lt;/code&gt; when every cited id was retrieved. For example, &lt;code&gt;unknown_citations({&quot;retrieved&quot;: [&quot;kb-012&quot;, &quot;kb-019&quot;, &quot;kb-015&quot;], &quot;cited&quot;: [&quot;[kb-012]&quot;, &quot;kb-019&quot;]})&lt;/code&gt; returns &lt;code&gt;[&quot;[kb-012]&quot;]&lt;/code&gt;.">
+<pre class="task-starter"><code>def unknown_citations(record):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>refund = {"retrieved": ["kb-012", "kb-019", "kb-015"], "cited": ["kb-012"]}
+gift = {"retrieved": ["kb-022", "kb-014", "kb-003", "kb-027", "kb-009", "kb-018"], "cited": []}
+assert [unknown_citations(refund), unknown_citations(gift)] == [[], []], "returns an empty list when every cited id was retrieved or nothing was cited"
+assert unknown_citations({"retrieved": ["kb-012", "kb-019", "kb-015"], "cited": ["[kb-012]", "kb-019"]}) == ["[kb-012]"], "reports an id written with its square brackets, which matches no retrieved id"
+assert unknown_citations({"retrieved": ["kb-001", "kb-004", "kb-030"], "cited": ["kb-001", "kb-099"]}) == ["kb-099"], "reports an invented id and leaves out retrieved ids that were not cited"
+assert unknown_citations({"retrieved": ["kb-012"], "cited": ["kb-099", "kb-012", "kb-050", "kb-031"]}) == ["kb-099", "kb-050", "kb-031"], "lists the unknown ids in the order they were cited"</code></pre>
+        </div>
+        <div class="ix-task" data-id="t4" data-title="Masking with a regular expression" data-q="Write &lt;code&gt;mask_card(text)&lt;/code&gt;, a masking step like &lt;code&gt;mask_contact&lt;/code&gt; for payment card numbers. A card number is 16 digits written as four groups of four, with a space, a hyphen or nothing between the groups. Return &lt;code&gt;text&lt;/code&gt; with every card number replaced by &lt;code&gt;[card]&lt;/code&gt; and everything else as it was, including an order number such as 1042 and a date such as 2026-12-01. A pattern made with &lt;code&gt;re.compile&lt;/code&gt; has a &lt;code&gt;sub&lt;/code&gt; method, as in &lt;code&gt;mask_contact&lt;/code&gt;; &lt;code&gt;\d{4}&lt;/code&gt; means exactly four digits. For example, &lt;code&gt;mask_card(&quot;card 4111 1111 1111 1111 for order 1042&quot;)&lt;/code&gt; returns &lt;code&gt;&quot;card [card] for order 1042&quot;&lt;/code&gt;.">
+<pre class="task-starter"><code>import re
+
+
+def mask_card(text):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>spaced = mask_card("card 4111 1111 1111 1111 please")
+hyphens = mask_card("card 5500-0000-0000-0004 please")
+joined = mask_card("card 4012888888881881 please")
+assert [spaced, hyphens, joined] == ["card [card] please"] * 3, "masks a card number written with spaces, with hyphens and with no separator"
+assert mask_card("Order 1043 on 2026-12-01: card 4111 1111 1111 1111, then 5500-0000-0000-0004") == "Order 1043 on 2026-12-01: card [card], then [card]", "masks both card numbers and leaves the order number and the date as they were"
+assert mask_card("My parcel for order 1042 has not arrived.") == "My parcel for order 1042 has not arrived.", "returns a message with no card number unchanged"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t5" data-title="Routing" data-q="A teammate wants off-topic messages such as &quot;What is the weather in Toronto?&quot; kept away from the help-centre search, without losing any shop questions. Which design do you build?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t5" value="0"> The model fills a schema whose one field is <code>Literal["help_centre", "other"]</code>, and the program maps each label to a fixed chain.</label></li>
+            <li><label><input type="radio" name="t5" value="1"> The model writes a free-text <code>destination</code> field, and the program searches that text for words such as "shop" or "order".</label></li>
+            <li><label><input type="radio" name="t5" value="2"> No router: the answer prompt already tells the model to say it does not know when the context holds no answer.</label></li>
+            <li><label><input type="radio" name="t5" value="3"> The model fills the <code>Literal</code> schema, and its description tells it to pick <code>other</code> whenever it is unsure.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 0, "explain": "A closed &lt;code&gt;Literal&lt;/code&gt; set gives the program exactly two values to compare, Pydantic rejects anything else, and a &lt;code&gt;RunnableLambda&lt;/code&gt; returns the chain for each label, so an off-topic message never reaches the search. When the label is unsure, &lt;code&gt;help_centre&lt;/code&gt; is the cheaper mistake: a stray message there gets a \"do not know\", while a shop question sent to &lt;code&gt;other&lt;/code&gt; gets a useless fixed reply."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t6" data-title="Reading the audit log" data-q="Write &lt;code&gt;diagnose(record, right_id)&lt;/code&gt;, which reads one audit-log record the way the page&#x27;s table does. &lt;code&gt;record&lt;/code&gt; is a dict with &lt;code&gt;&quot;route&quot;&lt;/code&gt;, &lt;code&gt;&quot;retrieved&quot;&lt;/code&gt; and &lt;code&gt;&quot;cited&quot;&lt;/code&gt;, and &lt;code&gt;right_id&lt;/code&gt; is the id of the article that holds the answer. Checking in this order, return &lt;code&gt;&quot;off-topic&quot;&lt;/code&gt; when the route is &lt;code&gt;&quot;other&quot;&lt;/code&gt;, &lt;code&gt;&quot;retrieval missed&quot;&lt;/code&gt; when &lt;code&gt;right_id&lt;/code&gt; is not in the retrieved ids, &lt;code&gt;&quot;answer ignored the context&quot;&lt;/code&gt; when it was retrieved but not cited, and &lt;code&gt;&quot;ok&quot;&lt;/code&gt; when it was cited. For example, &lt;code&gt;diagnose({&quot;route&quot;: &quot;help_centre&quot;, &quot;retrieved&quot;: [&quot;kb-012&quot;, &quot;kb-019&quot;], &quot;cited&quot;: []}, &quot;kb-012&quot;)&lt;/code&gt; returns &lt;code&gt;&quot;answer ignored the context&quot;&lt;/code&gt;.">
+<pre class="task-starter"><code>def diagnose(record, right_id):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>weather = {"route": "other", "retrieved": [], "cited": [], "answered": False}
+ignored = {"route": "help_centre", "retrieved": ["kb-019", "kb-012", "kb-015"], "cited": [], "answered": False}
+missed = {"route": "help_centre", "retrieved": ["kb-019", "kb-015", "kb-011"], "cited": ["kb-019"], "answered": True}
+cited = {"route": "help_centre", "retrieved": ["kb-012", "kb-019", "kb-015"], "cited": ["kb-012"], "answered": True}
+assert diagnose(weather, "kb-012") == "off-topic", "a record routed to other is off-topic, though nothing was retrieved"
+assert diagnose(ignored, "kb-012") == "answer ignored the context", "a right article that was retrieved but not cited means the answer ignored the context"
+assert diagnose(missed, "kb-012") == "retrieval missed", "a right article missing from the retrieved ids means retrieval missed"
+assert diagnose(cited, "kb-012") == "ok", "a record that cites the right article is ok"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t7" data-title="Exact values come from code" data-q="A model has turned &quot;What is 15% of 80?&quot; into the text &lt;code&gt;0.15 * 80&lt;/code&gt;. How should the program get the figure?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t7" value="0"> Ask the model for the figure as well, and print the number it writes in its reply.</label></li>
+            <li><label><input type="radio" name="t7" value="1"> Pass the model's text to <code>eval</code>, which computes <code>0.15 * 80</code> and gives 12.</label></li>
+            <li><label><input type="radio" name="t7" value="2"> Compute the expression with code that accepts arithmetic and nothing else.</label></li>
+            <li><label><input type="radio" name="t7" value="3"> Copy <code>from langchain.chains import LLMMathChain</code> from an older tutorial and run that.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 2, "explain": "A value the program can know exactly comes from the program: a model only predicts the text \"12\", so code that accepts arithmetic and nothing else computes the expression. &lt;code&gt;eval&lt;/code&gt; would run whatever the model wrote, with the program's permissions."}</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Eight questions, at least one per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>What did the old named-output sequential chain add over the simple one, and how do you get the same result today?</summary><p>Each chain could write named outputs that later chains read by name, instead of passing one string along. Today a sequence of <code>RunnablePassthrough.assign</code> calls grows one dict, one key per step, so the result holds <code>message</code>, <code>question</code>, <code>docs</code>, <code>context</code> and <code>answer</code>.</p></details>
+        <details class="check"><summary>The chain's input became a dict. Why did the retrieval lambda have to change, and what happens if a step drops a key?</summary><p>The old lambda passed its whole input to the search, which wants a string, so it now reads <code>x["question"]</code>. Every later reader of a dropped key, such as the printing loop or the log, fails with a <code>KeyError</code>, so steps only add keys.</p></details>
+        <details class="check"><summary>How does <code>with_structured_output</code> give you a <code>CitedAnswer</code>, and what happens when the model leaves out a required field?</summary><p>It wraps the model so the output is an object of the Pydantic class, built from the JSON object Bedrock returns with the schema's fields. A missing required field makes Pydantic raise a <code>ValidationError</code>; on Nova Lite, which lacks native structured outputs, that happened on about half the "I do not know" answers until the <code>answer</code> description said what to write then.</p></details>
+        <details class="check"><summary>Why check the model's <code>sources</code> against the retrieved documents, and what does <code>unknown_sources</code> return when all is well?</summary><p>A cited id is a claim the model makes, and Pydantic only checks that it is a list of strings. Comparing it with the ids in <code>result["docs"]</code> catches an invented id or a format drift such as <code>'[kb-012]'</code>. When every citation was retrieved it returns an empty list.</p></details>
+        <details class="check"><summary>Why is the mask the first step of the chain, and what does the simple <code>PHONE</code> pattern get wrong?</summary><p>Masking first means no model call, no clean question and no log line ever holds the address; masking only before the log would still send it to the model three times. The simple pattern lets "(416) 555-0199" and "416.555.0199" through and turns the date <code>2026-12-01</code> into <code>[phone]</code>.</p></details>
+        <details class="check"><summary>Why does the router's schema use <code>Literal["help_centre", "other"]</code> instead of a free-text field, and how does the chain act on the label?</summary><p>A closed set means the program has exactly two values to compare, and Pydantic rejects anything else. A <code>RunnableLambda</code> reads the label and returns either the retrieval chain or the fixed reply, and the returned chain runs on the same dict.</p></details>
+        <details class="check"><summary>A record shows <code>kb-012</code> in <code>retrieved</code> but <code>cited</code> is empty, and the reply was wrong. What failed, and what must the record never hold?</summary><p>Retrieval found the right article and the answer ignored the context, so look at the answer prompt and the model. The record never holds personal data, tokens, passwords, keys, card data, the answer text or the context.</p></details>
+        <details class="check"><summary>Why did the old math chain exist, and what replaces it?</summary><p>A language model predicts text, so a number it computes is a guess; the chain had the model write an expression and a program compute it. It is deprecated, and its reference names the replacement: an agent built with <code>create_agent</code> that has a calculator tool, which the model asks for and the program runs, the pattern Friday's page teaches.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://reference.langchain.com/python/langchain-classic/chains/sequential/SequentialChain" target="_blank" rel="noopener">LangChain reference: SequentialChain (langchain-classic)</a> — the legacy named-output chain and its fields.</li>
+          <li id="src-2"><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1" target="_blank" rel="noopener">LangChain v1 migration guide</a> — the move of the legacy chains to <code>langchain-classic</code>.</li>
+          <li id="src-3"><a href="https://reference.langchain.com/python/langchain-core/runnables/passthrough/RunnablePassthrough/assign" target="_blank" rel="noopener">LangChain reference: RunnablePassthrough.assign</a> — merging new keys into the dict a chain carries.</li>
+          <li id="src-4"><a href="https://reference.langchain.com/python/langchain-core/runnables/passthrough/RunnablePassthrough" target="_blank" rel="noopener">LangChain reference: RunnablePassthrough</a> — passing a dict through and adding keys to it.</li>
+          <li id="src-5"><a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP Logging Cheat Sheet</a> — what a log entry records and what it must never hold.</li>
+          <li id="src-6"><a href="https://pydantic.dev/docs/validation/latest/concepts/fields/" target="_blank" rel="noopener">Pydantic: Fields</a> — required fields, descriptions and the JSON schema built from a model.</li>
+          <li id="src-7"><a href="https://docs.langchain.com/oss/python/langchain/models" target="_blank" rel="noopener">LangChain: Models</a> — structured output, schema types and <code>include_raw</code>.</li>
+          <li id="src-8"><a href="https://reference.langchain.com/python/langchain-aws/chat_models/bedrock_converse/ChatBedrockConverse/with_structured_output" target="_blank" rel="noopener">LangChain reference: ChatBedrockConverse.with_structured_output</a> — what the Bedrock chat model returns for a schema.</li>
+          <li id="src-9"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html" target="_blank" rel="noopener">Amazon Bedrock: Nova Lite model card</a> — Region, status and the features Nova Lite does not support.</li>
+          <li id="src-10"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html" target="_blank" rel="noopener">Amazon Bedrock: Get validated JSON results from models</a> — Bedrock's native structured outputs feature.</li>
+          <li id="src-11"><a href="https://docs.langchain.com/oss/python/langchain/structured-output" target="_blank" rel="noopener">LangChain: Structured output</a> — why a pipe chain has no built-in retry.</li>
+          <li id="src-12"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/Runnable/with_retry" target="_blank" rel="noopener">LangChain reference: Runnable.with_retry</a> — retrying a runnable when it raises.</li>
+          <li id="src-13"><a href="https://reference.langchain.com/python/langchain-classic/chains/transform/TransformChain" target="_blank" rel="noopener">LangChain reference: TransformChain (langchain-classic)</a> — the legacy function-as-a-step chain.</li>
+          <li id="src-14"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/RunnableLambda" target="_blank" rel="noopener">LangChain reference: RunnableLambda</a> — a function as a step, and a function that returns a chain.</li>
+          <li id="src-15"><a href="https://docs.python.org/3.12/library/re.html" target="_blank" rel="noopener">Python 3.12: re</a> — raw strings, <code>\d</code> and <code>\w</code>, and <code>sub</code>.</li>
+          <li id="src-16"><a href="https://docs.python.org/3.12/library/typing.html#typing.Literal" target="_blank" rel="noopener">Python 3.12: typing.Literal</a> — a value limited to a fixed set.</li>
+          <li id="src-17"><a href="https://reference.langchain.com/python/langchain-classic/chains/router/llm_router/LLMRouterChain" target="_blank" rel="noopener">LangChain reference: LLMRouterChain (langchain-classic)</a> — the deprecation and its structured-output migration.</li>
+          <li id="src-18"><a href="https://docs.python.org/3.12/library/datetime.html" target="_blank" rel="noopener">Python 3.12: datetime</a> — <code>datetime.now(timezone.utc)</code> and <code>isoformat</code>.</li>
+          <li id="src-19"><a href="https://jsonlines.org/" target="_blank" rel="noopener">JSON Lines</a> — one JSON value per line, and why it suits logs.</li>
+          <li id="src-20"><a href="https://docs.python.org/3.12/library/json.html" target="_blank" rel="noopener">Python 3.12: json</a> — <code>json.dumps</code>, its compact output and its <code>TypeError</code>.</li>
+          <li id="src-21"><a href="https://reference.langchain.com/python/langchain-classic/chains/llm_math/base/LLMMathChain" target="_blank" rel="noopener">LangChain reference: LLMMathChain (langchain-classic)</a> — the legacy math chain, its deprecation and its replacement.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 10 Day 3</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 3 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Keep every intermediate value of a chain in one growing dict with RunnablePassthrough.assign, and port old SequentialChain code to it</li>
+      <li>Design a Pydantic schema for a cited answer, get it with with_structured_output, and check its sources against what was retrieved</li>
+      <li>Mask contact details as the first step of a chain, the current form of TransformChain, and say what a pattern misses</li>
+      <li>Route messages with a Literal label and a RunnableLambda instead of LLMRouterChain, and explain why LLMMathChain gave way to a calculator tool</li>
+      <li>Write an audit record per answer as JSON Lines, keep personal data out of it, and read retrieved against cited</li>
+    </ul>
+    <p class="goals-foot">The next page starts from the chain this page finishes.</p>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 4 — Conversation memory & Streamlit →", href: "day-4-conversation-memory-and-streamlit.html" };
+window.DIAGRAM = {
+  title: "Day 3 · an answer that cites, routes and leaves a record",
+  width: 500, height: 520,
+  nodes: [
+    { id:"msg", step:0, kind:"example", x:14, y:14, w:472, h:44, label:"CUSTOMER MESSAGE\n  {\"message\": \"my money hasnt come back from the return\"}", detail:"The full chain takes a dict with one key and returns the same dict grown by one key per step." },
+    { id:"dict", step:0, x:24, y:80, w:200, h:56, label:"Growing dict\n  assign adds one key\n  question · docs · context", detail:"RunnablePassthrough.assign merges new keys into the dict. list(result) gives ['message', 'question', 'docs', 'context', 'answer']. No step deletes a key." },
+    { id:"schema", step:1, x:276, y:80, w:200, h:56, label:"CitedAnswer\n  answer · sources · answered\n  with_structured_output", detail:"A Pydantic class with a description on every field. The descriptions are instructions the model reads; on Nova Lite the schema is a request it can break." },
+    { id:"mask", step:3, x:24, y:164, w:200, h:56, label:"Mask first\n  [email] · [phone]\n  (old transform chain)", detail:"assign(message=lambda x: mask_contact(x[\"message\"])) runs before any model call. Order 1042 survives; the simple PHONE pattern masks an ISO date." },
+    { id:"cite", step:2, x:276, y:164, w:200, h:56, label:"Citation check\n  unknown_sources\n  cited vs retrieved", detail:"The ids the model cites are compared with the ids of result[\"docs\"]. An empty list means every citation was retrieved. Gift cards: answered False, Sources: none." },
+    { id:"route", step:4, x:24, y:248, w:200, h:56, label:"Router\n  Literal help_centre | other\n  (old router chain)", detail:"ROUTE_PROMPT | model.with_structured_output(Route). A RunnableLambda returns the retrieval chain or the fixed reply, and that chain runs on the same dict." },
+    { id:"other", step:4, x:276, y:248, w:200, h:56, label:"other branch\n  fixed reply · docs []\n  no search · no context", detail:"The weather message took this branch in 0.6 s. Its keys lack context. A shop message makes four Nova Lite calls, an off-topic one two." },
+    { id:"log", step:5, x:24, y:332, w:200, h:56, label:"Audit log\n  logs/audit.jsonl\n  one JSON line per answer", detail:"time, message (masked), route, question, retrieved, cited, answered. Never personal data, secrets, answer text or context." },
+    { id:"old", step:6, x:276, y:332, w:200, h:56, label:"Older chains\n  langchain_classic\n  math → calculator tool", detail:"import langchain.chains fails on 1.x. The router and math chains are deprecated for removal in 2.0.0; port each old chain to its current form." },
+    { id:"check", step:7, x:24, y:420, w:452, h:44, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:0, from:"msg", to:"dict", label:"assign" },
+    { id:"e2", step:1, from:"dict", to:"schema", label:"answer=" },
+    { id:"e3", step:2, from:"schema", to:"cite", label:"sources" },
+    { id:"e4", step:3, from:"msg", to:"mask", label:"first step" },
+    { id:"e5", step:4, from:"mask", to:"route", label:"question" },
+    { id:"e6", step:4, from:"route", to:"other", label:"other" },
+    { id:"e7", step:5, from:"route", to:"log", label:"audit_record" },
+    { id:"e8", step:5, from:"cite", to:"log", label:"retrieved vs cited" },
+    { id:"e9", step:6, from:"old", to:"route", label:"port to" },
+    { id:"e10", step:7, from:"log", to:"check", dir:"-" },
+    { id:"e11", step:7, from:"old", to:"check", dir:"-" }
+  ],
+  captions: [
+    "One dict grows step by step: the message, then the question, the documents, the context and the answer, each under its own key. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "The answer is a CitedAnswer object: a Pydantic schema whose field descriptions tell the model what to write.",
+    "The cited ids are a claim, so the program checks them against the ids it actually retrieved.",
+    "A plain function masks emails and phone numbers as the first step, before any model sees the message.",
+    "The model labels the question help_centre or other, and a RunnableLambda runs the matching branch.",
+    "Each answer appends one JSON line of plain values; retrieved against cited says where a wrong answer went wrong.",
+    "The old math chain gave arithmetic to code; every old chain on this page maps to a current form.",
+    "You can now explain named outputs, structured output, citation checks, masking, routing and the audit log."
+  ]
+};
+window.QUIZ = {
+  id: "w10-d2",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "The full chain is invoked with {\"message\": \"my money hasnt come back from the return\"}. What does list(result) print?",
+      options: ["['answer']", "['message', 'question', 'docs', 'context', 'answer']", "['context', 'question']", "['question', 'answer']"], answer: 1,
+      explain: "Each RunnablePassthrough.assign adds one key to the dict and removes none, so the keys come back in step order after the input key." },
+    { type: "tf", stem: "Pydantic checks that every id in CitedAnswer.sources was among the documents the chain retrieved.", answer: false,
+      explain: "Pydantic checks types and required fields only. Comparing the cited ids with the retrieved ones is the job of unknown_sources." },
+    { type: "mcq", stem: "Which values belong in an audit record of one answer? Select all that apply.",
+      options: ["The masked message", "The ids of the retrieved articles", "The full context text", "The customer's email address", "Whether the assistant answered"], answer: [0, 1, 4],
+      explain: "The record holds plain values that let someone check the answer later. The context is article text the ids already point to, and an email address is personal data that must never be logged." },
+    { type: "match", stem: "Match each old chain class to its current form.",
+      pairs: [
+        { l: "SequentialChain", r: "a sequence of RunnablePassthrough.assign calls on one dict" },
+        { l: "TransformChain", r: "a plain function in the chain, such as the masking step" },
+        { l: "LLMRouterChain", r: "with_structured_output over a Literal, then a RunnableLambda" },
+        { l: "LLMMathChain", r: "a calculator tool the model asks for" }
+      ],
+      explain: "Each old class maps to runnables, a schema or a tool. The legacy classes import only from langchain_classic, and the router and math chains are deprecated." },
+    { type: "scq", stem: "Where in the chain should mask_contact run?",
+      options: ["Just before write_log, so the log is clean", "After the answer step, so the model sees the full message", "As the first step, before the cleaning prompt", "Only in the router, because it reads the message"], answer: 2,
+      explain: "Masking first means no model call and no log line ever sees the address. Masking just before the log would still send it to the model in every call." },
+    { type: "open", stem: "In two or three sentences: why does the router's schema use Literal[\"help_centre\", \"other\"], and what does the other branch do?",
+      hint: "Think about what the program compares, then what the other branch adds to the dict.",
+      model: "A Literal is a closed set, so the model can only return one of two labels and Pydantic rejects anything else, which gives the program exact values to compare. The other branch adds an empty docs list and a fixed CitedAnswer, with no search, no model call and no context key." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

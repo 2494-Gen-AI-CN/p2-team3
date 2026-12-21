@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w11d2">
+<title>W11·D2 — SageMaker &amp; MLOps overview | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>SageMaker &amp; MLOps overview: how a team trains, ships and watches its own model</h1>
+        <div class="meta">
+          <span><b>Week 11</b> · Day 2</span>
+          <span>Tue Dec 22, 2026</span>
+          <span>Multi-agent systems, SageMaker overview &amp; Project 2</span>
+          <span><b>~45 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-14 · python 3.12.10 · sagemaker 3.32.0 · sagemaker-core 2.32.0 · sagemaker-train 1.32.0 · sagemaker-serve 1.32.0 · sagemaker-mlops 1.32.0 · boto3 1.44.23 · tensorflow 2.21.0</span>
+        </div>
+        <p class="summary">The previous page put several LangGraph agents into one program, each calling a model
+        that Bedrock hosts. This page turns to a model a team trains itself and follows week 7's digit classifier
+        through SageMaker AI: the execution role, data in S3, a training job that writes <code>model.tar.gz</code>, a
+        serverless endpoint, the Model Registry, rollback, monitoring and Pipelines, then what MLOps adds and where an
+        LLM agent runs instead. Every code block is written for the SageMaker Python SDK v3 and is there to be read; none
+        of it needs an AWS account to follow. Afterwards you can walk an interviewer through the lifecycle, choose
+        between serverless and real-time endpoints, and say when a team needs SageMaker at all.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Services</div>
+        <h2>Managed ML services and where SageMaker sits</h2>
+        <p>Week 7 trained a small Keras model in a notebook, and week 9 called a model that Amazon hosts. This page
+        covers the space between them: a team that trains its own model and needs it answering requests on rented
+        machines, every day, for months, with a record of which version is live.</p>
+        <h3>What a managed ML service runs for you</h3>
+        <p>Training a model and serving it both need a machine. Done by hand, a team rents a server, installs Python
+        and TensorFlow, copies the data on, runs the script, saves the model somewhere safe, then writes a small web
+        server that loads the model and answers requests.</p>
+        <p>A managed ML service does that plumbing for you. You hand it a script, the location of your data and a
+        container image, and it starts the machine, runs the job, stores the result and stops the machine. A container
+        image is a packaged operating system with software already installed, the Docker idea from week 3; AWS publishes
+        images with TensorFlow inside, so your script brings only the model code.</p>
+        <p>Amazon SageMaker AI is AWS's managed ML service, described by AWS as "a fully managed machine learning (ML)
+        service" in which data scientists and developers "build, train, and deploy ML models into a production-ready
+        hosted environment".<sup class="cite"><a href="#src-1">1</a></sup> The pieces it manages, in the order this page
+        meets them:</p>
+        <ul>
+          <li>a training job, run on an instance (a rented virtual machine) that SageMaker starts and stops for
+          you<sup class="cite"><a href="#src-2">2</a></sup></li>
+          <li>a prebuilt TensorFlow container that runs your training script</li>
+          <li>the trained model, written as an archive to Amazon S3, AWS's file storage service, where files sit in
+          named buckets<sup class="cite"><a href="#src-2">2</a></sup></li>
+          <li>an endpoint, an HTTPS address in front of the model whose compute SageMaker
+          provisions<sup class="cite"><a href="#src-3">3</a></sup></li>
+        </ul>
+        <p>You pay for whatever is switched on. A real-time ml.m5.large endpoint in
+        us-east-1 costs US$0.115 an hour whether anyone calls it or not, so a forgotten one costs 0.115 × 24 = US$2.76 a
+        day.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <p>The name changed on December 3, 2024, when Amazon SageMaker became Amazon SageMaker AI; the API, the command
+        line and the managed policies kept the name <code>sagemaker</code>.<sup class="cite"><a href="#src-1">1</a></sup>
+        "Amazon SageMaker" now names a wider platform for data, analytics and AI that includes SageMaker AI, Unified
+        Studio and Bedrock.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <h3>The Python SDK, version 3</h3>
+        <p>Teams drive SageMaker from Python with the SageMaker Python SDK. Its major version 3 "contains breaking changes
+        from V2" and replaces the v2 classes Estimator, Model and Predictor with unified classes such as
+        <code>ModelTrainer</code> and <code>ModelBuilder</code>.<sup class="cite"><a href="#src-5">5</a></sup> Every code
+        block on this page is written for SDK v3. The <code>sagemaker</code> package is a meta-package, one name that
+        installs four parts:<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <table>
+          <thead><tr><th>Package</th><th>What it holds</th><th>Used on this page for</th></tr></thead>
+          <tbody>
+            <tr><td><code>sagemaker-core</code></td><td>One Python class per SageMaker resource</td><td>The model, the endpoint and its configuration</td></tr>
+            <tr><td><code>sagemaker-train</code></td><td><code>ModelTrainer</code> and its settings</td><td>The training job</td></tr>
+            <tr><td><code>sagemaker-serve</code></td><td><code>ModelBuilder</code></td><td>Named as the high-level deploy path</td></tr>
+            <tr><td><code>sagemaker-mlops</code></td><td><code>Pipeline</code> and its step classes</td><td>The pipeline definition</td></tr>
+          </tbody>
+        </table>
+        <h3>SageMaker AI next to Bedrock</h3>
+        <p>Week 9 called Amazon Bedrock, which hosts foundation models another company trained, such as Nova Lite, and
+        charges for the tokens you send and receive. SageMaker AI trains and hosts the models a team builds itself, and
+        bills for the machines and jobs it runs.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <table>
+          <thead><tr><th></th><th>Amazon Bedrock</th><th>Amazon SageMaker AI</th></tr></thead>
+          <tbody>
+            <tr><td>Whose model</td><td>A provider's foundation model</td><td>Your own trained model</td></tr>
+            <tr><td>What you send</td><td>A prompt</td><td>Your model's input, such as 784 pixel values</td></tr>
+            <tr><td>What you manage</td><td>Prompts, permissions, cost</td><td>Data, training, artifacts, endpoints, cost</td></tr>
+            <tr><td>How it bills</td><td>Per token sent and received</td><td>Per instance-second of training or hosting, per second of serverless processing, or per job</td></tr>
+          </tbody>
+        </table>
+        <h3>Vertex AI, Google Cloud's counterpart</h3>
+        <p>Each major cloud sells one managed ML platform, and each runs the same lifecycle of data, training,
+        deployment and monitoring. On Google Cloud it is Vertex AI, "a comprehensive suite of tools to help you build,
+        train, and manage machine learning", with a Model Registry that is "a central repository where you can manage the
+        lifecycle of your ML models".<sup class="cite"><a href="#src-8">8</a></sup></p>
+        <p>In April 2026 Google announced Gemini Enterprise Agent Platform, "the evolution of Vertex AI", and said every
+        Vertex AI service and roadmap change will be delivered exclusively through it.<sup class="cite"><a href="#src-9">9</a></sup>
+        The two platforms use different SDKs and names, so moving clouds means rewriting the launch
+        and deploy code. You recognise Google's platform by <code>google-cloud-aiplatform</code> in a requirements file
+        or <code>from google.cloud import aiplatform</code> in an import.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A managed ML service starts machines, runs containers, stores artifacts and hosts endpoints for you.</li>
+          <li>Bedrock hosts someone else's foundation model; SageMaker AI trains and hosts your own.</li>
+          <li>SDK v3 replaced Estimator, Model and Predictor, so v2 tutorials no longer import.</li>
+          <li>Vertex AI is Google Cloud's counterpart, now delivered inside Gemini Enterprise Agent Platform.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A managed ML service runs the plumbing around my model: it starts the training machine, runs my script in a
+          prebuilt container, stores the trained model in S3, hosts an endpoint and shuts things down. On AWS that's
+          SageMaker AI. Bedrock is different: it hosts foundation models someone else trained, and I pay per token
+          instead of per machine-second.</p>
+          <p>Vertex AI is Google Cloud's counterpart. Since 2026 Google ships it inside Gemini Enterprise Agent Platform,
+          so I'd use whichever name the interviewer uses and mention the rename in one sentence.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Access</div>
+        <h2>Studio, the domain and the execution role</h2>
+        <p>Two things need settling before any job runs: where people work, and what SageMaker itself may touch. Studio
+        covers the first and the execution role the second.</p>
+        <h3>Studio and the domain</h3>
+        <p>SageMaker Studio is the service's web workspace. From it you open JupyterLab, a notebook editor like Colab, and browse what the
+        account holds: training jobs, registered models, pipelines. Studio lives inside a domain, the account-level
+        container for its users and settings. A domain consists of:<sup class="cite"><a href="#src-10">10</a></sup></p>
+        <ul>
+          <li>an Amazon EFS volume, a shared network drive that holds each user's files</li>
+          <li>a list of authorized users, each with a user profile</li>
+          <li>security, policy and network settings (VPC, a private network inside an AWS account)</li>
+        </ul>
+        <p>Quick setup creates a domain in a few clicks. It names the domain <code>QuickSetupDomain-</code> followed by a
+        date and time, names the first user profile <code>default-</code> plus the same stamp, creates an S3 bucket whose
+        name starts <code>sagemaker-studio-</code>, and does not create the EFS volume by
+        default.<sup class="cite"><a href="#src-11">11</a></sup> A JupyterLab app on an ml.t3.medium instance
+        costs US$0.05 an hour while it runs, so a running app is one more thing to stop at the end of the
+        day.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <h3>The execution role</h3>
+        <p>A training job reads data from S3, pulls a container image and writes the trained model back to S3. Your
+        laptop does none of that: SageMaker "performs operations on your behalf using other AWS services", and it does
+        so as an IAM role called the execution role.<sup class="cite"><a href="#src-12">12</a></sup> IAM, AWS's identity
+        and access service, decides who may call what. The role's trust policy says which service may take the role
+        on, and for SageMaker it carries these two lines:</p>
+<pre><code>"Principal": {"Service": "sagemaker.amazonaws.com"},
+"Action": "sts:AssumeRole"</code></pre>
+        <p>Read it as "the SageMaker service may assume this role". <code>sts:AssumeRole</code> is the call that swaps
+        the role for temporary credentials; the role's other policies decide what those credentials can reach. A second
+        permission sits on the person, not the role: whoever launches the job needs <code>iam:PassRole</code>, usually
+        limited by the condition <code>iam:PassedToService</code> to <code>sagemaker.amazonaws.com</code>, to hand the
+        role over.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <p>Inside a Studio notebook, <code>get_execution_role()</code> "retrieves the ARN of the execution role attached
+        to the space", and run anywhere else it raises an error.<sup class="cite"><a href="#src-12">12</a></sup> An ARN,
+        Amazon Resource Name, is the full id string of a resource, and it includes the account number. A launch script
+        on a laptop therefore reads the ARN from an environment variable, such as
+        <code>role = os.environ["SM_DEMO_ROLE_ARN"]</code>, and never prints it.</p>
+        <h3>A role against a user</h3>
+        <p>Week 9 gave each learner an IAM user, <code>rag-course-cli</code>, used through the profile
+        <code>rag-course</code>, with a policy that reaches two Bedrock models. A user is one person's identity with
+        long-term access keys. A role is different: it "is intended to be assumable by anyone who needs it" and "does not
+        have standard long-term credentials such as a password or access keys"; assuming it "provides you with temporary
+        security credentials".<sup class="cite"><a href="#src-13">13</a></sup></p>
+        <table>
+          <thead><tr><th></th><th>IAM user</th><th>Execution role</th></tr></thead>
+          <tbody>
+            <tr><td>Who uses it</td><td>One person, from a laptop</td><td>The SageMaker service, inside a job</td></tr>
+            <tr><td>Credentials</td><td>Long-term access keys</td><td>Temporary, issued on each assume</td></tr>
+            <tr><td>Course example</td><td><code>rag-course-cli</code></td><td>The role a training job runs as</td></tr>
+          </tbody>
+        </table>
+        <p>The two identities explain a common failure. Quick setup attaches broad managed policies, including
+        <code>AmazonSageMakerFullAccess</code> and, with the new Studio, <code>AmazonS3FullAccess</code>.<sup class="cite"><a href="#src-11">11</a></sup> A narrower role with only
+        <code>AmazonSageMakerFullAccess</code> reaches only buckets whose name contains <code>sagemaker</code> (any case)
+        or <code>aws-glue</code>.<sup class="cite"><a href="#src-12">12</a></sup> Put the data in a bucket called
+        <code>digits-data</code> and the job fails with AccessDenied, even though your own user reads the bucket fine;
+        call it <code>sagemaker-w11-digits</code> and the same role succeeds. The job runs as the role, so the user's
+        rights never enter into it.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Studio is the web workspace; a domain holds its users, storage and security settings.</li>
+          <li>The execution role is what SageMaker assumes to read data, pull images and write models.</li>
+          <li>A user holds long-term keys; a role hands out temporary credentials to whoever assumes it.</li>
+          <li>Launching a job also needs iam:PassRole on the person handing the role over.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The execution role is an IAM role that the SageMaker service assumes to do the work: read my training data
+          from S3, pull the container and write the model artifact back. Its trust policy names
+          sagemaker.amazonaws.com. My own IAM user is different: it's my long-term keys, and it only needs permission to
+          start the job and pass the role.</p>
+          <p>If a job fails with AccessDenied on S3 while I can read the bucket myself, I check the role, not my user.
+          With only the SageMaker managed policy, the role reaches buckets with sagemaker or aws-glue in the name.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">Lifecycle</div>
+        <h2>The lifecycle, the project folder and the data</h2>
+        <h3>Four stages: data, train, deploy, monitor</h3>
+        <p>Week 1's SDLC runs requirements, design, build, test, deploy and maintain. A machine learning model adds two
+        things to version beside the code, the data and the trained artifact, and its monitoring watches the model's
+        inputs as well as the code's errors. On SageMaker the lifecycle has four stages, and each leaves something
+        behind that the next stage reads. CloudWatch, in the last row, is AWS's service that collects metrics and
+        raises alarms.</p>
+        <table>
+          <thead><tr><th>Stage</th><th>SageMaker piece</th><th>What it leaves behind</th><th>Billed by</th></tr></thead>
+          <tbody>
+            <tr><td>Data</td><td>An S3 bucket</td><td>The dataset file, at <code>s3://&lt;bucket&gt;/data/</code></td><td>GB-month of storage</td></tr>
+            <tr><td>Train</td><td>A training job</td><td><code>model.tar.gz</code> under <code>s3://&lt;bucket&gt;/output/&lt;job&gt;/output/</code></td><td>Job-second</td></tr>
+            <tr><td>Deploy</td><td>A model, an endpoint configuration, an endpoint</td><td>An HTTPS address that answers predictions</td><td>Instance-hour, or serverless second</td></tr>
+            <tr><td>Monitor</td><td>CloudWatch metrics and alarms on the endpoint</td><td>Numbers over time, and alerts</td><td>Not priced on this page</td></tr>
+          </tbody>
+        </table>
+        <p>The handover between train and deploy is one file. SageMaker compresses the final model into a
+        <code>tar.gz</code> archive and writes it to S3, and that S3 path "is also the path from where the model artifact
+        is deployed".<sup class="cite"><a href="#src-2">2</a></sup> When the job finishes, its description carries the
+        location in <code>ModelArtifacts.S3ModelArtifacts</code>.<sup class="cite"><a href="#src-14">14</a></sup> A
+        serverless endpoint is built "using a similar process as a real-time endpoint": a model, then an endpoint
+        configuration, then the endpoint.<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <p>A person sits between training and deployment. The usual registry workflow creates a model group, trains, and
+        registers each run's model as a new version that someone approves before it
+        ships.<sup class="cite"><a href="#src-16">16</a></sup> Each stage is also billed and deleted on its own, as the
+        table's last column shows.<sup class="cite"><a href="#src-7">7</a></sup> Deleting the endpoint leaves the
+        archive, the model and the bucket still there.</p>
+        <h3>The project folder: what runs where</h3>
+        <p>A small SageMaker training project splits its files by where they run:</p>
+<pre><code>w11-digits/
+  src/
+    train.py
+    requirements.txt
+  launch.py</code></pre>
+        <p>Everything under <code>src/</code> is uploaded and runs inside the training container: the script and the
+        extra packages it needs. <code>launch.py</code> runs on your laptop and only describes the job to SageMaker. The
+        upload skips <code>.env</code>, <code>.git</code>, <code>__pycache__</code> and a few editor folders by default, so
+        a key file beside the script stays on the laptop.<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <p>Inside the container, SageMaker maps storage to fixed paths:<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <ul>
+          <li>each input channel, a named data input such as <code>train</code>, appears at
+          <code>/opt/ml/input/data/&lt;channel&gt;</code>, up to 20 channels per job</li>
+          <li>whatever the script writes to <code>/opt/ml/model</code> becomes the artifact</li>
+          <li>the copied scripts sit in <code>/opt/ml/code</code></li>
+        </ul>
+        <p>SageMaker sets environment variables
+        holding those paths, and it maps them from the settings on the <code>ModelTrainer</code>
+        object.<sup class="cite"><a href="#src-18">18</a></sup> The training script reads them like this:</p>
+<pre><code>import os
+
+train_dir = os.environ.get("SM_CHANNEL_TRAIN", "/opt/ml/input/data/train")
+model_dir = os.environ.get("SM_MODEL_DIR", "/opt/ml/model")
+print(train_dir)
+print(model_dir)</code></pre>
+<pre class="out">/opt/ml/input/data/train
+/opt/ml/model</pre>
+        <p><code>os.environ.get(name, default)</code> returns the environment variable if it is set and the default
+        otherwise. On a laptop neither variable exists, so the defaults print; inside the container SageMaker sets
+        <code>SM_CHANNEL_TRAIN</code> and <code>SM_MODEL_DIR</code> to those same
+        paths.<sup class="cite"><a href="#src-2">2</a></sup> You spot a SageMaker training script by these two lines near
+        its top.</p>
+        <h3>Preparing the dataset once, in S3</h3>
+        <p>Week 7 split the digits into training and test sets and scaled each pixel from 0 to 255 down to between 0 and
+        1. On SageMaker that preparation happens once, before the job, and the result is stored in S3, so every run trains
+        on the same stored file and a later run can be compared fairly with an earlier one.</p>
+<pre><code>import keras
+
+(x_train, y_train), (x_test, y_test) = keras.datasets.mnist.load_data()
+print(x_train.shape, x_test.shape, y_test[0])</code></pre>
+<pre class="out">(60000, 28, 28) (10000, 28, 28) 7</pre>
+        <p>The output reads as 60,000 training images and 10,000 test images, each a 28 × 28 grid of pixels, and the first
+        test image is a handwritten 7. Saved as <code>mnist.npz</code>, NumPy's file format for several arrays, the data is
+        11,490,434 bytes. At US$0.023 per GB-month, keeping it in S3 costs 0.0115 GB × 0.023, about US$0.0003 for a whole
+        month.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <p>Moving data still costs time: "the data downloading time from the data channels is counted to the billable
+        time".<sup class="cite"><a href="#src-2">2</a></sup> A small, prepared file keeps that short. Left alone, the SDK uses a default bucket named <code>sagemaker-&lt;region&gt;-&lt;account
+        ID&gt;</code> and creates it if it is missing; passing <code>Session(default_bucket="&lt;name&gt;")</code> uses a
+        bucket you named instead, which keeps the account number out of every path.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Data, train, deploy and monitor each leave something in S3 or CloudWatch for the next stage.</li>
+          <li>The model.tar.gz path in S3 is the handover from training to deployment.</li>
+          <li>Files under src/ run in the container; the launch script runs on the laptop.</li>
+          <li>Prepare the dataset once and store it, so every run trains on the same file.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The lifecycle is data, train, deploy, monitor. The data sits in S3, a training job runs my script in a
+          container and writes model.tar.gz back to S3, a model, an endpoint configuration and an endpoint serve it, and
+          CloudWatch watches the endpoint. Approval of a model version sits between training and deployment.</p>
+          <p>My training script finds its data at the channel path, like /opt/ml/input/data/train, and saves the model to
+          /opt/ml/model; SageMaker passes both as environment variables and packs whatever lands in the model folder into
+          the archive.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Train</div>
+        <h2>Training: the SavedModel artifact and a training job</h2>
+        <h3>SavedModel and model.tar.gz</h3>
+        <p>Week 7 saved models with <code>model.save("name.keras")</code>. That native Keras file reloads the model in
+        Python for more training. A server that only answers predictions wants something else: TensorFlow Serving, the
+        program inside SageMaker's TensorFlow inference container, loads a SavedModel, TensorFlow's language-neutral
+        export of the graph and weights with named entry points called signatures. Keras 3's
+        <code>model.export(filepath)</code> writes one, "an artifact for inference" in the format used "for serving (e.g.
+        via TensorFlow-Serving)".<sup class="cite"><a href="#src-19">19</a></sup> The old folder form of
+        <code>save</code> is gone:</p>
+<pre><code>model.save("model/2")</code></pre>
+<pre class="out">ValueError: Invalid filepath extension for saving. Please add either a `.keras` extension ... Use `model.export(filepath)` if you want to export a SavedModel for use with TFLite/TFServing/etc.</pre>
+        <p>The error names the fix. Run on week 7's 784-128-10 digit model (101,770 parameters), the export looks like
+        this:<sup class="cite"><a href="#src-19">19</a></sup></p>
+<pre><code>model.export("model/1")</code></pre>
+        <p>It wrote <code>saved_model.pb</code> (33,109 bytes, the graph), a <code>variables/</code> folder (815,214 bytes,
+        the weights) and <code>fingerprint.pb</code>. The default signature, <code>serving_default</code>, takes an input
+        named <code>keras_tensor</code> of shape <code>(None, 784)</code> and returns <code>output_0</code> of shape
+        <code>(None, 10)</code>. <code>None</code> means any number of images per request, 784 is one 28 × 28 image laid
+        flat, and 10 is one score per digit.</p>
+        <p>The folder name <code>1</code> is a version number the TensorFlow Serving container expects: each SavedModel
+        sits in a numbered folder, <code>&lt;version&gt;/saved_model.pb</code> plus <code>variables/</code>, with an
+        optional <code>code/inference.py</code>. Its GitHub repository was deprecated in 2023 and is now archived, and
+        the layout still applies.<sup class="cite"><a href="#src-20">20</a></sup> Inside a training job the script
+        therefore writes <code>model.export(os.path.join(model_dir, "1"))</code>. SageMaker packs
+        <code>/opt/ml/model</code>, so the archive holds <code>1/saved_model.pb</code>,
+        <code>1/variables/variables.index</code> and <code>1/variables/variables.data-00000-of-00001</code> at its
+        root, which is exactly what the serving container looks for.<sup class="cite"><a href="#src-2">2</a></sup> Packed
+        that way, the digit model's <code>model.tar.gz</code> is 757,374 bytes.</p>
+        <p>The serving container loads the model with its own TensorFlow, so training and serving versions
+        should match. AWS publishes both CPU images for TensorFlow 2.21,
+        <code>tensorflow-training:2.21.0-cpu-py312-amzn2023-sagemaker</code> and
+        <code>tensorflow-inference:2.21.0-cpu-py312-amzn2023-sagemaker</code>, the same TensorFlow as week
+        7.<sup class="cite"><a href="#src-21">21</a></sup></p>
+        <h3>ModelTrainer, the v3 name for an Estimator</h3>
+        <p>In SDK v2 a training job was launched through an Estimator, often the framework class
+        <code>TensorFlow(entry_point="train.py", ...)</code>, and started with <code>.fit()</code>. In v3,
+        "ModelTrainer replaces PyTorchEstimator, TensorFlowEstimator, SKLearnEstimator,
+        etc."<sup class="cite"><a href="#src-5">5</a></sup> The old import now fails; this is the last line of the
+        error:</p>
+<pre><code>from sagemaker.tensorflow import TensorFlow</code></pre>
+<pre class="out">ModuleNotFoundError: sagemaker.tensorflow was removed in the SageMaker Python SDK v3. Use ModelTrainer.</pre>
+        <p>"Estimator" is still the word to recognise in interviews and old code. The v3 docs map each v2 argument to a
+        small settings class:<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <table>
+          <thead><tr><th>v2 (Estimator)</th><th>v3 (ModelTrainer)</th></tr></thead>
+          <tbody>
+            <tr><td><code>instance_type</code></td><td><code>Compute</code></td></tr>
+            <tr><td><code>entry_point</code>, <code>source_dir</code></td><td><code>SourceCode</code></td></tr>
+            <tr><td><code>TrainingInput</code></td><td><code>InputData</code></td></tr>
+            <tr><td><code>max_run</code></td><td><code>StoppingCondition</code></td></tr>
+            <tr><td><code>estimator.fit(...)</code></td><td><code>trainer.train(input_data_config=[...])</code></td></tr>
+          </tbody>
+        </table>
+        <p>v3 also takes a container image address instead of a framework version. The SDK can look one up:</p>
+<pre><code>from sagemaker.core import image_uris
+
+print(image_uris.retrieve(framework="tensorflow", region="us-east-1", version="2.21",
+                          py_version="py312", instance_type="ml.m5.xlarge",
+                          image_scope="training"))</code></pre>
+<pre class="out">763104351884.dkr.ecr.us-east-1.amazonaws.com/tensorflow-training:2.21-cpu-py312</pre>
+        <p>The number at the front is AWS's own container registry account, not yours. The same call with
+        <code>image_scope="inference"</code> raises <code>ValueError: Unsupported tensorflow version: 2.21</code>, because
+        the SDK's table stops at 2.20 for inference, so deploy code passes the inference address as a string copied from
+        AWS's image list.<sup class="cite"><a href="#src-21">21</a></sup> A v3 launch script then reads like this:</p>
+<pre><code>import os
+
+from sagemaker.core.helper.session_helper import Session
+from sagemaker.train import ModelTrainer
+from sagemaker.train.configs import (Compute, InputData, OutputDataConfig, SourceCode,
+                                     StoppingCondition)
+
+trainer = ModelTrainer(
+    training_image=image,
+    role=os.environ["SM_DEMO_ROLE_ARN"],
+    sagemaker_session=Session(default_bucket=BUCKET),
+    base_job_name="w11-digits",
+    source_code=SourceCode(source_dir="src", requirements="requirements.txt",
+                           entry_script="train.py"),
+    compute=Compute(instance_type="ml.m5.xlarge", instance_count=1),
+    stopping_condition=StoppingCondition(max_runtime_in_seconds=900),
+    output_data_config=OutputDataConfig(s3_output_path=f"s3://{BUCKET}/output"),
+)
+job = trainer.train(input_data_config=[
+    InputData(channel_name="train", data_source=f"s3://{BUCKET}/data/")])</code></pre>
+        <p><code>image</code> is the training image address printed above, and <code>BUCKET</code> is a bucket you
+        named yourself and passed to <code>Session(default_bucket=...)</code>, as in step 3.</p>
+        <p>Each settings class holds one part of the job:</p>
+        <ul>
+          <li><code>SourceCode</code>: the folder to upload and the script to run</li>
+          <li><code>Compute</code>: the machine</li>
+          <li><code>InputData</code>: the channel that becomes <code>/opt/ml/input/data/train</code></li>
+          <li><code>OutputDataConfig</code>: where the archive lands</li>
+        </ul>
+        <p><code>train()</code> waits and prints the job's log by
+        default, and returns a <code>TrainingJob</code>.<sup class="cite"><a href="#src-17">17</a></sup> The result is
+        assigned to <code>job</code> because a resource object echoed at a prompt prints its ARNs. With no
+        <code>role</code>, <code>ModelTrainer</code> falls back to <code>get_execution_role()</code>, which fails outside
+        Studio.<sup class="cite"><a href="#src-17">17</a></sup></p>
+        <p>After the call, the job's secondary status moves through these values:<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <ol>
+          <li>Starting: the instance starts</li>
+          <li>Pending and Downloading: the image is pulled and the channel downloaded</li>
+          <li>Training: <code>train.py</code> runs</li>
+          <li>Uploading: <code>/opt/ml/model</code> is packed and uploaded</li>
+          <li>Completed: the instance stops</li>
+        </ol>
+        <h3>What one training job costs</h3>
+        <p>You are billed from the moment training starts on the instance to <code>TrainingEndTime</code>, which for a
+        successful job is after the artifacts are uploaded; <code>BillableTimeInSeconds</code> is that wall-clock
+        time.<sup class="cite"><a href="#src-14">14</a></sup> Compression and upload count too, so a 30-second Keras fit
+        still costs minutes of instance time.<sup class="cite"><a href="#src-2">2</a></sup> At US$0.23 an hour for
+        ml.m5.xlarge, five billable minutes cost 0.23 × 5 ÷ 60, about US$0.02.<sup class="cite"><a href="#src-4">4</a></sup>
+        The first two months include 50 free hours of m4.xlarge or m5.xlarge
+        training.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <p><code>StoppingCondition</code> is the cost cap: <code>max_runtime_in_seconds=900</code> stops training after 15
+        minutes. SageMaker then allows up to 120 seconds for the job to end, so the cap is about 17 billable minutes,
+        0.23 × 17 ÷ 60, under US$0.07.<sup class="cite"><a href="#src-14">14</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>TensorFlow Serving loads a SavedModel from model.export, never a .keras file.</li>
+          <li>The SavedModel sits in a numbered folder at the root of model.tar.gz.</li>
+          <li>ModelTrainer replaced the v2 Estimators; Compute, SourceCode, InputData and StoppingCondition hold its settings.</li>
+          <li>A job bills from start to upload, and StoppingCondition caps the worst case.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A SavedModel is TensorFlow's serving export: the graph and weights with named signatures, so TensorFlow
+          Serving can load it without Keras. In Keras 3 I write it with model.export into a numbered folder, like 1, under
+          the model directory, and SageMaker packs that into model.tar.gz in S3.</p>
+          <p>An Estimator was the v2 SDK's training class. In v3 it's ModelTrainer: I give it the training image, the
+          execution role, my source folder, the instance type and a stopping condition, then call train with the S3
+          input channel. The stopping condition is how I cap the cost before the job starts.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Deploy</div>
+        <h2>Endpoints: real-time, serverless and testing predictions</h2>
+        <h3>Three resources make an endpoint</h3>
+        <p>An endpoint is a named HTTPS address in front of a deployed model. On SageMaker it is three resources, created
+        in order:<sup class="cite"><a href="#src-15">15</a></sup></p>
+        <ol>
+          <li>a model: the serving container image plus the S3 path of <code>model.tar.gz</code></li>
+          <li>an endpoint configuration: which model runs, and on what compute</li>
+          <li>the endpoint itself, built from the configuration</li>
+        </ol>
+        <p>SageMaker Core, part of SDK v3, gives "low-level, object-oriented access" to these resources, one class
+        each.<sup class="cite"><a href="#src-22">22</a></sup> A serverless deployment of the digit model reads:</p>
+<pre><code>import os
+
+from sagemaker.core.resources import Endpoint, EndpointConfig, Model
+from sagemaker.core.shapes import (ContainerDefinition, ProductionVariant,
+                                   ProductionVariantServerlessConfig)
+
+IMAGE = ("763104351884.dkr.ecr.us-east-1.amazonaws.com/"
+         "tensorflow-inference:2.21.0-cpu-py312-amzn2023-sagemaker")
+
+Model.create(model_name="w11-digits",
+             primary_container=ContainerDefinition(image=IMAGE, model_data_url=ARTIFACT),
+             execution_role_arn=os.environ["SM_DEMO_ROLE_ARN"])
+EndpointConfig.create(endpoint_config_name="w11-digits", production_variants=[
+    ProductionVariant(variant_name="AllTraffic", model_name="w11-digits",
+                      serverless_config=ProductionVariantServerlessConfig(
+                          memory_size_in_mb=2048, max_concurrency=1))])
+endpoint = Endpoint.create(endpoint_name="w11-digits", endpoint_config_name="w11-digits")
+endpoint.wait_for_status("InService")</code></pre>
+        <p><code>ARTIFACT</code> is the S3 path the training job reported. The line that makes this serverless is
+        <code>serverless_config</code>: 2,048 MB of memory and at most one request at a time.
+        <code>wait_for_status("InService")</code> blocks until the endpoint can answer. The docs' own example calls
+        <code>endpoint.invoke_endpoint</code>, which does not exist on this release; the method is
+        <code>invoke</code>.<sup class="cite"><a href="#src-22">22</a></sup> v3 also has a high-level
+        <code>ModelBuilder</code>, but its TensorFlow Serving path accepts only MLflow models on this release, so a plain
+        SavedModel goes through the three resources.<sup class="cite"><a href="#src-23">23</a></sup></p>
+        <h3>Real-time, serverless or batch</h3>
+        <p>A real-time endpoint runs on instances you choose, swapping <code>serverless_config</code> for
+        <code>instance_type="ml.m5.large", initial_instance_count=1</code>. It suits "real-time, interactive, low latency
+        requirements" and supports autoscaling, adding or removing instances as traffic changes.<sup class="cite"><a href="#src-24">24</a></sup> Serverless Inference "scales
+        your endpoint down to 0" and suits traffic with idle periods that "can tolerate cold
+        starts".<sup class="cite"><a href="#src-3">3</a></sup> Batch transform skips the endpoint and runs predictions
+        over a whole dataset when "you don't need a persistent endpoint".<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <table>
+          <thead><tr><th>Option</th><th>Billing in us-east-1</th><th>Fits</th></tr></thead>
+          <tbody>
+            <tr><td>Real-time, ml.m5.large</td><td>US$0.115 an hour, called or not</td><td>Steady traffic, low latency</td></tr>
+            <tr><td>Serverless, 2 GB</td><td>US$0.00004 per second of processing</td><td>Bursts with idle gaps</td></tr>
+            <tr><td>Batch transform</td><td>No endpoint; you pay for the job</td><td>Large datasets, no live caller</td></tr>
+          </tbody>
+        </table>
+        <p>A worked case: five requests a day, even at a full second of processing each, cost 5 × 0.00004 = US$0.0002 a
+        day on serverless, against US$2.76 a day for the real-time instance.<sup class="cite"><a href="#src-4">4</a></sup>
+        Serverless memory runs from 1,024 to 6,144 MB in 1 GB steps, with vCPUs (virtual processor cores) in
+        proportion, and should be at least the model's size.<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>Serverless leaves out several features, among them:<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <ul>
+          <li>GPUs</li>
+          <li>data capture</li>
+          <li>multiple production variants</li>
+          <li>Model Monitor</li>
+          <li>inference pipelines</li>
+        </ul>
+        <p>"You cannot convert your instance-based, real-time
+        endpoint to a serverless endpoint".<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>A model that needs a GPU and
+        serves 20 requests a second all day is a real-time endpoint: it never idles, and serverless has no GPU. Week 8's
+        Pinecone serverless index made the same trade: no machine to choose, and a wait when capacity is cold.</p>
+        <h3>Sending one prediction</h3>
+<pre><code>import json
+import time
+
+pixels = (x_test[0].reshape(784) / 255).tolist()
+start = time.perf_counter()
+response = endpoint.invoke(body=json.dumps({"instances": [pixels]}),
+                           content_type="application/json")
+print(f"{time.perf_counter() - start:.2f} s")</code></pre>
+        <p><code>reshape(784)</code> lays the 28 × 28 image flat to match the signature's 784 inputs, dividing by 255
+        scales the pixels as in training, and <code>tolist()</code> turns the array into a plain list JSON can write.</p>
+        <p>The body carries an <code>instances</code> list, which may hold several inputs, and the answer comes back under
+        <code>predictions</code>: one list of ten scores per input.<sup class="cite"><a href="#src-26">26</a></sup> For
+        this test image, a 7, the largest of the ten should sit at index 7. The printed time is the latency the caller
+        sees. One digit as JSON is 5,694 bytes, so at US$0.016 per GB of data a request's data charge is far below a
+        cent.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <h3>Cold starts and the performance levers</h3>
+        <p>The first request after an idle period waits while serverless capacity starts. How long "depends on your model
+        size, how long it takes to download your model, and the start-up time of your container", and Provisioned
+        Concurrency, billed for the warm capacity held, avoids it.<sup class="cite"><a href="#src-3">3</a></sup> A team
+        measures it by timing a first call against a second one. CloudWatch separates the parts:<sup class="cite"><a href="#src-27">27</a></sup></p>
+        <ul>
+          <li><code>ModelLatency</code>: the model container's share, in microseconds</li>
+          <li><code>OverheadLatency</code>: the time SageMaker adds around the container</li>
+          <li><code>ModelSetupTime</code>: the time to launch new compute for a serverless endpoint</li>
+        </ul>
+        <p>When an endpoint is slow, these are the levers:<sup class="cite"><a href="#src-3">3</a></sup><sup class="cite"><a href="#src-25">25</a></sup></p>
+        <ul>
+          <li>Serverless: more memory, which brings more vCPU at a higher per-second price</li>
+          <li>Real-time: a larger instance type, or more instances with autoscaling</li>
+          <li>No live caller: batch transform, when nobody waits for the answer</li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>An endpoint is a model, an endpoint configuration and the endpoint, created in that order.</li>
+          <li>Real-time bills per hour and stays warm; serverless bills per second and has cold starts.</li>
+          <li>The request carries an instances list and the answer a predictions list.</li>
+          <li>Memory, instance type, instance count and batch transform are the performance levers.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>An endpoint is three resources: a model that points at the container image and the artifact in S3, an
+          endpoint configuration that says what compute serves it, and the endpoint. I'd choose serverless for spiky or
+          low traffic that can live with a cold start, and real-time for steady, low-latency traffic or anything that
+          needs a GPU.</p>
+          <p>To test it I send one JSON request with an instances list, time the call, and compare a cold first call with
+          a warm second one. If it's slow I look at ModelLatency against overhead in CloudWatch, then raise memory or
+          change the instance type.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Versions</div>
+        <h2>Experiments, the Model Registry and rollback</h2>
+        <h3>Tracking experiments</h3>
+        <p>Week 7 kept a hand-written table of runs and their validation scores. An experiment tracker writes that table
+        for you: each run's parameters, metrics and artifacts, grouped so two runs can be compared.</p>
+        <p>SageMaker's original
+        Experiments feature "automatically tracks the inputs, parameters, configurations, and results of your iterations
+        as runs". Its Python SDK works only in Studio Classic, the older version of Studio, and AWS recommends "the new
+        Studio experience" with managed MLflow instead.<sup class="cite"><a href="#src-28">28</a></sup> In SDK v3 the old
+        <code>sagemaker.experiments</code> module is gone.<sup class="cite"><a href="#src-5">5</a></sup></p>
+        <p>MLflow is an open-source tracker; on SageMaker it lets you "compare model performance, parameters, and metrics
+        across experiments in the MLflow UI" and register the best model in the Model
+        Registry.<sup class="cite"><a href="#src-29">29</a></sup> A training job tied to it records the MLflow experiment
+        and run ids in its description.<sup class="cite"><a href="#src-14">14</a></sup> You recognise it in code by
+        <code>mlflow.log_param(...)</code> and <code>mlflow.log_metric("val_accuracy", ...)</code>. To compare two runs a
+        week apart, you open both in the MLflow UI and read their parameters and validation metrics side by side.</p>
+        <p>A tracking server has compute, metadata storage and artifact
+        storage,<sup class="cite"><a href="#src-29">29</a></sup> and a Small one costs US$0.60 an hour, 0.60 × 24 = US$14.40
+        a day, before any run is logged.<sup class="cite"><a href="#src-4">4</a></sup> Managed MLflow runs either as a
+        Tracking Server or as an MLflow App.<sup class="cite"><a href="#src-29">29</a></sup></p>
+        <h3>The Model Registry</h3>
+        <p>The Model Registry is to model artifacts what a Git tag, a name pinned to one commit to mark a release, is to code: a numbered version someone reviews before it
+        ships. You "Catalog models by creating SageMaker Model Registry Model (Package) Groups that contain different
+        versions of a model".<sup class="cite"><a href="#src-16">16</a></sup> A version "must include a model artifacts (the
+        trained weights of a model) and optionally the inference code"; the documented Boto3 form
+        is:<sup class="cite"><a href="#src-30">30</a></sup></p>
+<pre><code>import boto3
+
+sm = boto3.client("sagemaker", region_name="us-east-1")
+sm.create_model_package_group(ModelPackageGroupName="w11-digits")
+response = sm.create_model_package(
+    ModelPackageGroupName="w11-digits",
+    InferenceSpecification={
+        "Containers": [{"Image": IMAGE, "ModelDataUrl": ARTIFACT}],
+        "SupportedContentTypes": ["application/json"],
+        "SupportedResponseMIMETypes": ["application/json"],
+    },
+    ModelApprovalStatus="PendingManualApproval",
+)</code></pre>
+        <p>The group <code>w11-digits</code> holds the versions; each <code>create_model_package</code> call adds version 1,
+        2, 3 inside it, pointing at the same image and a new artifact. The approval status has three values,
+        <code>PendingManualApproval</code>, <code>Approved</code> and <code>Rejected</code>, and "Setting the status to
+        <code>Approved</code> can initiate CI/CD deployment".<sup class="cite"><a href="#src-31">31</a></sup> CI/CD,
+        continuous integration and continuous delivery, is automation that tests every change and ships it once the
+        tests pass.<sup class="cite"><a href="#src-39">39</a></sup></p>
+        <p>In Studio the
+        versions sit under Models, Registered models, Model Groups, and a version's Deploy tab shows and changes its
+        status.<sup class="cite"><a href="#src-31">31</a></sup></p>
+        <p>The registry records and gates; it does not deploy anything by itself. "Can initiate" applies only when a
+        pipeline or project template listens for the change. It also shows model cards and lineage, the record of which
+        data and job produced a version.<sup class="cite"><a href="#src-16">16</a></sup></p>
+        <h3>Deployment and rollback strategies</h3>
+        <p>Replacing a live model is where outages happen. SageMaker's deployment guardrails use blue/green. A fleet is the group of
+        instances serving an endpoint: the new model starts on a second fleet (green) beside the old one (blue), traffic shifts, and alarms watch green for "a set
+        amount of time (the baking period)". If no alarm trips, SageMaker terminates
+        blue.<sup class="cite"><a href="#src-32">32</a></sup></p>
+        <table>
+          <thead><tr><th>Strategy</th><th>How traffic moves to the new model</th></tr></thead>
+          <tbody>
+            <tr><td>All at once</td><td>Every request shifts in one go, then the baking period runs</td></tr>
+            <tr><td>Canary</td><td>One small portion first, then the rest if no alarm fires</td></tr>
+            <tr><td>Linear</td><td>In n evenly spaced steps</td></tr>
+            <tr><td>Rolling</td><td>In batches of instances</td></tr>
+          </tbody>
+        </table>
+        <p>The first three are blue/green modes. Rolling is the other guardrail: it replaces the fleet in batches of
+        instances instead of starting a full green fleet.<sup class="cite"><a href="#src-32">32</a></sup></p>
+        <p>A canary
+        "should be less than or equal to 50% of the new fleet's capacity", and if an alarm trips, "all
+        traffic returns to the blue fleet". The CloudWatch alarms must exist before the
+        deployment.<sup class="cite"><a href="#src-33">33</a></sup> Guardrails apply only to real-time endpoints and
+        the asynchronous type, a fourth hosting option this page does not cover, so a serverless endpoint gets
+        none.<sup class="cite"><a href="#src-32">32</a></sup> Both fleets run
+        during baking: an hour with two ml.m5.large instances costs 2 × 0.115 = US$0.23 instead of
+        US$0.115.<sup class="cite"><a href="#src-4">4</a></sup></p>
+        <p>In code you spot it as <code>update_endpoint</code> with a
+        <code>DeploymentConfig</code> holding a <code>BlueGreenUpdatePolicy</code> and an
+        <code>AutoRollbackConfiguration</code>.<sup class="cite"><a href="#src-33">33</a></sup></p>
+        <p>The registry offers a second kind of rollback. With AWS's project templates, moving a version from
+        <code>Approved</code> to <code>Rejected</code> "initiates CI/CD to deploy the latest model version with an
+        <code>Approved</code> status".<sup class="cite"><a href="#src-31">31</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>An experiment tracker records each run's parameters and metrics; on SageMaker today that is managed MLflow.</li>
+          <li>A model package group holds numbered versions, each with an approval status.</li>
+          <li>Blue/green shifts traffic all at once, as a canary or linearly, and rolls back on an alarm.</li>
+          <li>Guardrails cover real-time and asynchronous endpoints only, never serverless.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>The Model Registry groups versions of one model in a model package group. Each version points at an
+          artifact and an image and carries an approval status, pending, approved or rejected, and approval is the gate a
+          deployment pipeline listens for. I register rather than deploy straight from a job so there's a reviewed,
+          numbered record of what went live.</p>
+          <p>For a real-time endpoint I'd use blue/green with a canary: send a small share of traffic to the new fleet,
+          watch alarms on errors and latency during the baking period, and let SageMaker roll everything back to the old
+          fleet if an alarm fires.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Automate</div>
+        <h2>Monitoring and Pipelines</h2>
+        <h3>The proactive monitoring pattern</h3>
+        <p>A model can get worse with no code change. If the handwriting it sees in production drifts away from the
+        training digits, accuracy on week 7's old test set stays the same while live answers get worse. That shift in the
+        inputs is data drift, and catching it before users complain is the proactive part. The pattern has four
+        parts:<sup class="cite"><a href="#src-34">34</a></sup></p>
+        <ol>
+          <li>capture: save a sample of the endpoint's requests and responses</li>
+          <li>baseline: "Create a baseline from the dataset that was used to train the model", which computes statistics
+          and suggests constraints</li>
+          <li>compare: a monitoring schedule checks the captured traffic against the baseline</li>
+          <li>alert: reports and CloudWatch notifications when a constraint breaks</li>
+        </ol>
+        <p>SageMaker Model Monitor implemented this pattern, but it "is no longer open to new customers". AWS names its
+        replacements:<sup class="cite"><a href="#src-35">35</a></sup></p>
+        <ul>
+          <li>open-source monitoring on MLflow Apps or on Evidently AI, an open-source drift library</li>
+          <li>dashboards in QuickSight, AWS's dashboard service</li>
+          <li>CloudWatch anomaly detection alarms</li>
+        </ul>
+        <p>Data capture is not available on
+        serverless endpoints, so drift checks there mean logging inputs in the calling
+        application.<sup class="cite"><a href="#src-3">3</a></sup> Labels often arrive late, a fraud label weeks after
+        the prediction, so model quality is measured long after data quality.<sup class="cite"><a href="#src-35">35</a></sup></p>
+        <p>Operational health needs no labels at all. CloudWatch records <code>Invocations</code>,
+        <code>Invocation4XXErrors</code>, <code>Invocation5XXErrors</code> and <code>ModelLatency</code> for every
+        endpoint, and an alarm on 5XX errors or latency works from the first
+        day.<sup class="cite"><a href="#src-27">27</a></sup></p>
+        <h3>SageMaker Pipelines</h3>
+        <p>Running a notebook by hand each time new data arrives is slow and never quite the same twice. A SageMaker
+        pipeline is a graph of named steps, much like week 10's LangGraph graph, except that each step is a batch job run
+        once per execution. In SDK v3 it is defined in Python and stored in
+        SageMaker:<sup class="cite"><a href="#src-36">36</a></sup></p>
+<pre><code>from sagemaker.mlops.workflow.condition_step import ConditionStep
+from sagemaker.mlops.workflow.model_step import ModelStep
+from sagemaker.mlops.workflow.pipeline import Pipeline
+from sagemaker.mlops.workflow.steps import ProcessingStep, TrainingStep
+
+pipeline = Pipeline(name="w11-digits-pipeline",
+                    steps=[prepare, train, evaluate, check_accuracy],
+                    sagemaker_session=pipeline_session)
+pipeline.upsert(role_arn=role)</code></pre>
+        <p><code>prepare</code>, <code>train</code>, <code>evaluate</code> and <code>check_accuracy</code> are step
+        objects built above this, such as <code>TrainingStep(name="Train", step_args=...)</code>.
+        <code>pipeline_session</code> is a <code>PipelineSession</code> from
+        <code>sagemaker.core.workflow.pipeline_context</code>, and <code>role</code> is the execution role ARN read from
+        the environment, as in step 4. <code>upsert</code> creates or updates the stored definition and runs nothing; <code>start()</code> launches an
+        execution. The docs' shorter <code>from sagemaker.mlops import Pipeline</code> raises <code>ImportError</code> on
+        this release.<sup class="cite"><a href="#src-36">36</a></sup> In Studio, Pipelines in the left pane lists it, and
+        the Graph tab shows "The pipeline graph, including all steps".<sup class="cite"><a href="#src-37">37</a></sup></p>
+        <p>A stored definition has no separate charge, but each step starts its own job with its own start-up time, so
+        a four-step pipeline takes minutes even for a tiny model.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <h3>The steps: data prep, train, evaluate, register, deploy</h3>
+        <table>
+          <thead><tr><th>Stage</th><th>Step type</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Data prep</td><td><code>ProcessingStep</code></td><td>Runs "a processing job for data processing"</td></tr>
+            <tr><td>Train</td><td><code>TrainingStep</code></td><td>Runs a training job</td></tr>
+            <tr><td>Evaluate</td><td>A second <code>ProcessingStep</code></td><td>Scores the model and writes the metric to a file</td></tr>
+            <tr><td>Gate</td><td><code>ConditionStep</code></td><td>Reads step properties and picks the next step</td></tr>
+            <tr><td>Register</td><td><code>ModelStep</code></td><td>Creates or registers a model</td></tr>
+            <tr><td>Deploy</td><td><code>EndpointConfigStep</code>, <code>EndpointStep</code></td><td>Deploys to a real-time endpoint</td></tr>
+          </tbody>
+        </table>
+        <p>The <code>ConditionStep</code> is the pipeline's branch, like week 10's conditional edge: if accuracy passes,
+        the
+        register step runs, otherwise a <code>FailStep</code> ends the execution, so a worse model never reaches the
+        registry.<sup class="cite"><a href="#src-38">38</a></sup> Older tutorials use <code>RegisterModel</code> and <code>CreateModelStep</code>; both are deprecated in
+        favour of <code>ModelStep</code>.<sup class="cite"><a href="#src-38">38</a></sup></p>
+        <h3>The registry in a deployment workflow</h3>
+        <p>Many teams keep deployment out of the training pipeline and let the registry join the two, like a pull
+        request: <code>PendingManualApproval</code> is the review, and approval is the merge that deploy automation
+        reacts to. With AWS's project templates, moving a version to <code>Approved</code> "initiates CI/CD deployment
+        for the approved model version".<sup class="cite"><a href="#src-31">31</a></sup> The flow:</p>
+        <ol>
+          <li>the training pipeline registers a new version as pending</li>
+          <li>a person approves it, for example with <code>update_model_package</code> and
+          <code>ModelApprovalStatus="Approved"</code>, or a condition step approves it after
+          evaluation<sup class="cite"><a href="#src-31">31</a></sup></li>
+          <li>a rule on that state change starts the deploy job in the CI/CD system</li>
+          <li>the deploy job reads the version with <code>ModelPackage.get(...)</code>, takes the image and artifact from
+          its <code>inference_specification</code> and updates the endpoint<sup class="cite"><a href="#src-36">36</a></sup></li>
+        </ol>
+        <p>Continuous integration here "extends the validation and testing of code to data and
+        models".<sup class="cite"><a href="#src-39">39</a></sup> An automatic redeploy moves the risk onto that approval,
+        which is why it pairs with blue/green and alarms on a real-time endpoint.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Proactive monitoring captures traffic, compares it with a training baseline and alerts on drift.</li>
+          <li>Model Monitor is closed to new customers; the pattern lives on with MLflow, Evidently and CloudWatch.</li>
+          <li>A pipeline is a stored graph of batch steps; a condition step keeps a worse model out of the registry.</li>
+          <li>Approving a registry version is the event a separate deploy workflow listens for.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>Data drift is live inputs moving away from what the model trained on, so it degrades without any code
+          change. The proactive loop is capture, baseline, compare, alert. Model Monitor is closed to new customers, so
+          I'd log inputs, compute drift with Evidently or MLflow, and put CloudWatch alarms on errors and latency.</p>
+          <p>A SageMaker pipeline is a stored graph of steps: a processing step to prepare data, a training step, a
+          second processing step to evaluate, a condition step that only registers the model if it beats the bar, and a
+          model step to register. Approving the version then triggers a separate deploy workflow.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">MLOps</div>
+        <h2>MLOps orientation and deploying an LLM agent</h2>
+        <h3>What MLOps adds to a model</h3>
+        <p>A trained model in a notebook answers a question only when someone runs it. MLOps is "a set of practices that automate and
+        simplify machine learning (ML) workflows and deployments", built on version control, automation, continuous
+        integration and delivery, model governance and monitoring.<sup class="cite"><a href="#src-39">39</a></sup> Version
+        control lets a team "reproduce results and roll back to previous versions", and automation brings "repeatability,
+        consistency, and scalability".<sup class="cite"><a href="#src-39">39</a></sup> Each practice has a piece on this
+        page:</p>
+        <ul>
+          <li>versioned data and models: the prepared dataset in S3 and numbered versions in the Model Registry</li>
+          <li>repeatable training: a training job from a script, run by a pipeline</li>
+          <li>gated deployment: an approval status, then blue/green with alarms</li>
+          <li>monitoring: CloudWatch alarms on the endpoint and drift checks against a baseline</li>
+        </ul>
+        <h3>SageMaker, a Bedrock call or a container of your own</h3>
+        <p>The first question a team answers is whose model it is. SageMaker AI exists to "build, train, and deploy" a
+        team's own models.<sup class="cite"><a href="#src-1">1</a></sup> An application that only calls a hosted
+        foundation model already has its model hosted, so a SageMaker endpoint would add a second hosting bill for
+        nothing.</p>
+        <table>
+          <thead><tr><th>Choice</th><th>When</th><th>Course example</th></tr></thead>
+          <tbody>
+            <tr><td>SageMaker AI</td><td>You train and host your own model</td><td>Week 7's digit classifier</td></tr>
+            <tr><td>A Bedrock call</td><td>A hosted foundation model does the work</td><td>Week 9's chatbot, Project 2</td></tr>
+            <tr><td>Your own container</td><td>The code around the model is ordinary application code</td><td>A LangGraph app calling Bedrock</td></tr>
+          </tbody>
+        </table>
+        <h3>Deploying and monitoring an LLM agent</h3>
+        <p>An agent such as week 11's multi-agent graphs calls a model Bedrock already hosts, so the agent itself is
+        application code. It would run in a container service or a serverless function that calls Bedrock, never on a
+        SageMaker endpoint.</p>
+        <p>AWS also has a hosting service for agents: AgentCore Runtime is "a secure, serverless and purpose-built hosting
+        environment for deploying and running AI agents or tools". It is framework agnostic ("LangGraph, Strands, and
+        CrewAI"), with each session in "a dedicated microVM", a small virtual machine of its own.<sup class="cite"><a href="#src-40">40</a></sup></p>
+        <p>Its pricing is consumption-based and "typically eliminat[es] charges during I/O wait periods when agents are
+        primarily waiting for LLM responses", which matters because an agent spends most of a run
+        waiting.<sup class="cite"><a href="#src-40">40</a></sup> The Project 2 build runs from a fresh clone on a laptop;
+        hosting it is a later step.</p>
+        <p>Monitoring an agent uses the same habits as monitoring a model, with different signals:</p>
+        <ul>
+          <li>traces: the path of each run, the node-by-node updates a LangGraph stream prints, and AgentCore's built-in
+          tracing of "agent reasoning steps, tool invocations, and model interactions"<sup class="cite"><a href="#src-40">40</a></sup></li>
+          <li>an audit log: one line per tool call in a file such as <code>logs/audit.jsonl</code>, so every side effect
+          can be traced to a request</li>
+          <li>alarms on cost, latency and errors: CloudWatch supports "alarms that watch for certain thresholds" and keeps
+          metrics for 15 months<sup class="cite"><a href="#src-27">27</a></sup></li>
+        </ul>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>MLOps adds versioned data and models, repeatable training, gated deployment and monitoring.</li>
+          <li>SageMaker is for your own model; a hosted foundation model is a Bedrock call.</li>
+          <li>An LLM agent runs as application code in a container, a serverless function or AgentCore Runtime.</li>
+          <li>An agent's monitoring is its traces, its audit log and alarms on cost, latency and errors.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>MLOps is what turns a model into something a team can run for months: versioned data and models,
+          repeatable training, a gate before deployment and monitoring after. On SageMaker that's data in S3, a training
+          job that writes model.tar.gz, a version in the Model Registry that someone approves, an endpoint updated with
+          blue/green, and CloudWatch alarms plus drift checks watching it.</p>
+          <p>I'd use SageMaker when the team trains its own model. If the app only calls a foundation model, as my
+          Project 2 does, I call Bedrock and deploy the agent as ordinary code in a container or AgentCore, and I monitor
+          it with traces, an audit log of tool calls, and alarms on cost, latency and errors.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="8">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>One question per section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>What does a managed ML service run for you, and how is SageMaker AI different from Bedrock?</summary><p>It starts the machines, runs your script in a prebuilt container, stores the model artifact in S3, hosts the endpoint and stops what it started. SageMaker AI trains and hosts your own model and bills per machine-second or serverless second; Bedrock hosts someone else's foundation model and bills per token.</p></details>
+        <details class="check"><summary>A training job fails with AccessDenied on a bucket called <code>digits-data</code>, yet your own user reads that bucket. Why?</summary><p>The job runs as the execution role, not as your user. A role with only <code>AmazonSageMakerFullAccess</code> reaches buckets whose name contains <code>sagemaker</code> or <code>aws-glue</code>, so the role needs its own S3 permission or the bucket a matching name.</p></details>
+        <details class="check"><summary>Where does a training script find its data, where does it save the model, and what happens to that folder?</summary><p>It reads the channel at <code>/opt/ml/input/data/train</code> (<code>SM_CHANNEL_TRAIN</code>) and saves to <code>/opt/ml/model</code> (<code>SM_MODEL_DIR</code>). SageMaker compresses that folder into <code>model.tar.gz</code> and writes it to S3, where deployment reads it.</p></details>
+        <details class="check"><summary>What does <code>model.tar.gz</code> hold for the TensorFlow Serving container, and why not a <code>.keras</code> file?</summary><p>A SavedModel written by <code>model.export</code> inside a numbered folder at the archive root: <code>1/saved_model.pb</code> and <code>1/variables/</code>. TensorFlow Serving loads SavedModels with their serving signature; a <code>.keras</code> file is for reloading in Keras.</p></details>
+        <details class="check"><summary>A demo endpoint gets five requests a day. Serverless or real-time, and why?</summary><p>Serverless. It scales to zero and bills per second of processing, about US$0.0002 a day here, against US$2.76 a day for an always-on ml.m5.large. The price is a cold start on the first request after idle.</p></details>
+        <details class="check"><summary>What does a model version's approval status gate, and what rolls back a bad real-time deployment?</summary><p>The status (<code>PendingManualApproval</code>, <code>Approved</code>, <code>Rejected</code>) is what deploy automation listens for, so only an approved version ships. On a real-time endpoint, blue/green guardrails shift traffic and return it all to the old fleet if a CloudWatch alarm trips during baking.</p></details>
+        <details class="check"><summary>Name the pipeline step type for data prep, train, evaluate, the accuracy gate and register.</summary><p><code>ProcessingStep</code>, <code>TrainingStep</code>, a second <code>ProcessingStep</code>, <code>ConditionStep</code> (with a <code>FailStep</code> on the losing branch) and <code>ModelStep</code>.</p></details>
+        <details class="check"><summary>Where would a LangGraph agent that calls Bedrock be deployed, and how would you monitor it?</summary><p>As application code in a container service, a serverless function or AgentCore Runtime, never a SageMaker endpoint, because Bedrock already hosts the model. Monitor it with traces of each run, an audit log of tool calls and alarms on cost, latency and errors.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/whatis.html" target="_blank" rel="noopener">What is Amazon SageMaker AI?</a> — what the service is, and the 2024 rename to SageMaker AI.</li>
+          <li id="src-2"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-train-storage-env-var-summary.html" target="_blank" rel="noopener">SageMaker AI environment variables and the default paths for training storage locations</a> — the /opt/ml paths and how model.tar.gz is made.</li>
+          <li id="src-3"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/serverless-endpoints.html" target="_blank" rel="noopener">Deploy models with Amazon SageMaker Serverless Inference</a> — memory sizes, cold starts and what serverless leaves out.</li>
+          <li id="src-4"><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonSageMaker/current/us-east-1/index.csv" target="_blank" rel="noopener">AWS Price List: AmazonSageMaker us-east-1</a> — every hourly, per-second and per-GB price on this page.</li>
+          <li id="src-5"><a href="https://sagemaker.readthedocs.io/en/stable/" target="_blank" rel="noopener">SageMaker Python SDK V3 documentation</a> — the v3 classes and what replaced the v2 ones.</li>
+          <li id="src-6"><a href="https://pypi.org/pypi/sagemaker/json" target="_blank" rel="noopener">PyPI: sagemaker</a> — the meta-package and its four parts.</li>
+          <li id="src-7"><a href="https://aws.amazon.com/sagemaker/ai/pricing/" target="_blank" rel="noopener">Amazon SageMaker AI pricing</a> — how each stage is billed, and the two-month free tier.</li>
+          <li id="src-8"><a href="https://docs.cloud.google.com/vertex-ai/docs/start/introduction-unified-platform" target="_blank" rel="noopener">Vertex AI introduction</a> — Google Cloud's managed ML platform and its Model Registry.</li>
+          <li id="src-9"><a href="https://cloud.google.com/blog/products/ai-machine-learning/introducing-gemini-enterprise-agent-platform" target="_blank" rel="noopener">Google Cloud Blog: Introducing Gemini Enterprise Agent Platform</a> — Vertex AI's move into the Agent Platform.</li>
+          <li id="src-10"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/gs-studio-onboard.html" target="_blank" rel="noopener">Amazon SageMaker AI domain overview</a> — what a domain consists of.</li>
+          <li id="src-11"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/onboard-quick-start.html" target="_blank" rel="noopener">Use quick setup for Amazon SageMaker AI</a> — what quick setup names, creates and attaches.</li>
+          <li id="src-12"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/sagemaker-roles.html" target="_blank" rel="noopener">How to use SageMaker AI execution roles</a> — the execution role, its trust policy and iam:PassRole.</li>
+          <li id="src-13"><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html" target="_blank" rel="noopener">IAM roles</a> — a role against a user, and temporary credentials.</li>
+          <li id="src-14"><a href="https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeTrainingJob.html" target="_blank" rel="noopener">DescribeTrainingJob</a> — billable time, statuses, the artifact location and stopping.</li>
+          <li id="src-15"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/serverless-endpoints-create.html" target="_blank" rel="noopener">Serverless endpoint creation</a> — the model, endpoint configuration and endpoint, and Studio's tagging.</li>
+          <li id="src-16"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry.html" target="_blank" rel="noopener">Model Registration Deployment with Model Registry</a> — model package groups, versions, cards and lineage.</li>
+          <li id="src-17"><a href="https://sagemaker.readthedocs.io/en/stable/training/index.html" target="_blank" rel="noopener">SDK V3: Model Training</a> — ModelTrainer and its v2-to-v3 mapping.</li>
+          <li id="src-18"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-train-storage.html" target="_blank" rel="noopener">Mapping of training storage paths managed by Amazon SageMaker AI</a> — how S3 maps into the training container.</li>
+          <li id="src-19"><a href="https://keras.io/api/models/model_saving_apis/export/" target="_blank" rel="noopener">Keras: Model export for inference</a> — model.export and the serving_default signature.</li>
+          <li id="src-20"><a href="https://github.com/aws/sagemaker-tensorflow-serving-container" target="_blank" rel="noopener">sagemaker-tensorflow-serving-container (archived)</a> — the numbered version-folder layout.</li>
+          <li id="src-21"><a href="https://aws.github.io/deep-learning-containers/reference/available_images/" target="_blank" rel="noopener">AWS Deep Learning Containers: available images</a> — the TensorFlow 2.21 training and inference images.</li>
+          <li id="src-22"><a href="https://sagemaker.readthedocs.io/en/stable/sagemaker_core/index.html" target="_blank" rel="noopener">SDK V3: SageMaker Core</a> — one Python class per SageMaker resource.</li>
+          <li id="src-23"><a href="https://sagemaker.readthedocs.io/en/stable/inference/index.html" target="_blank" rel="noopener">SDK V3: Deploy Models for Inference</a> — ModelBuilder and the serverless inference config.</li>
+          <li id="src-24"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/realtime-endpoints.html" target="_blank" rel="noopener">Real-time inference</a> — always-on endpoints with autoscaling.</li>
+          <li id="src-25"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/batch-transform.html" target="_blank" rel="noopener">Batch transform for inference with Amazon SageMaker AI</a> — predictions over a dataset with no endpoint.</li>
+          <li id="src-26"><a href="https://sagemaker.readthedocs.io/en/v2/frameworks/tensorflow/deploying_tensorflow_serving.html" target="_blank" rel="noopener">SDK v2: Deploying to TensorFlow Serving Endpoints</a> — the instances and predictions JSON.</li>
+          <li id="src-27"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/monitoring-cloudwatch.html" target="_blank" rel="noopener">Amazon SageMaker AI metrics in Amazon CloudWatch</a> — endpoint latency and error metrics, and alarms.</li>
+          <li id="src-28"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/experiments.html" target="_blank" rel="noopener">Amazon SageMaker Experiments in Studio Classic</a> — the original Experiments and why MLflow replaced it.</li>
+          <li id="src-29"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/mlflow.html" target="_blank" rel="noopener">Managed MLflow on Amazon SageMaker AI</a> — experiment tracking in the new Studio.</li>
+          <li id="src-30"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-version.html" target="_blank" rel="noopener">Register a Model Version</a> — the Boto3 create_model_package form.</li>
+          <li id="src-31"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-approve.html" target="_blank" rel="noopener">Update the Approval Status of a Model</a> — approval values and the CI/CD they can start.</li>
+          <li id="src-32"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails.html" target="_blank" rel="noopener">Deployment guardrails for updating models in production</a> — blue/green, traffic shifting and baking.</li>
+          <li id="src-33"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-blue-green-canary.html" target="_blank" rel="noopener">Use canary traffic shifting</a> — canary size, alarms and automatic rollback.</li>
+          <li id="src-34"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-monitor.html" target="_blank" rel="noopener">Data and model quality monitoring with Amazon SageMaker Model Monitor</a> — the capture, baseline, schedule and alert pattern.</li>
+          <li id="src-35"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-monitor-availability-change.html" target="_blank" rel="noopener">Amazon SageMaker Model Monitor availability change</a> — Model Monitor closed to new customers, and the replacements.</li>
+          <li id="src-36"><a href="https://sagemaker.readthedocs.io/en/stable/ml_ops/index.html" target="_blank" rel="noopener">SDK V3: Implement MLOps</a> — Pipeline, its steps and deploying from the registry in v3.</li>
+          <li id="src-37"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/pipelines-studio-list.html" target="_blank" rel="noopener">View the details of a pipeline</a> — a pipeline's tabs in Studio.</li>
+          <li id="src-38"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/build-and-manage-steps-types.html" target="_blank" rel="noopener">Pipelines step types</a> — every step type and the deprecated ones.</li>
+          <li id="src-39"><a href="https://aws.amazon.com/what-is/mlops/" target="_blank" rel="noopener">AWS: What is MLOps?</a> — the practices MLOps names.</li>
+          <li id="src-40"><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html" target="_blank" rel="noopener">Host agent or tools with Amazon Bedrock AgentCore Runtime</a> — where an agent runs, its tracing and its pricing model.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 11 Day 2</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 2 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Explain what a managed ML service runs for you, where SageMaker AI sits beside Bedrock and Vertex AI, and how an execution role differs from an IAM user</li>
+      <li>Walk through the SageMaker lifecycle from data in S3 to a training job, a SavedModel in model.tar.gz and an endpoint, naming the SDK v3 class at each stage</li>
+      <li>Choose real-time, serverless or batch inference for a workload, test one prediction and name the levers for a slow endpoint</li>
+      <li>Explain experiment tracking, the Model Registry's approval gate, blue/green rollback, the proactive monitoring pattern and the steps of a SageMaker pipeline</li>
+      <li>Say what MLOps adds to a model and where an LLM agent is deployed and monitored instead</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Day 4 — Project 2 showcase & program review →", href: "day-4-project-2-showcase-and-program-review.html" };
+window.DIAGRAM = {
+  title: "Day 2 · one model through SageMaker",
+  width: 500, height: 590,
+  nodes: [
+    { id:"svc", step:0, kind:"example", x:24, y:14, w:452, h:46, label:"MANAGED ML SERVICE\n  SageMaker AI · Bedrock · Vertex AI", detail:"SageMaker AI starts machines, runs containers, stores artifacts and hosts endpoints for your own model. Bedrock hosts someone else's foundation model; Vertex AI is Google Cloud's counterpart." },
+    { id:"role", step:1, x:24, y:82, w:200, h:48, label:"Execution role\n  assumed by SageMaker", detail:"Trust policy names sagemaker.amazonaws.com. It reads data, pulls images and writes artifacts. The launcher needs iam:PassRole." },
+    { id:"user", step:1, x:276, y:82, w:200, h:48, label:"IAM user\n  a person's long-term keys", detail:"Week 9's rag-course-cli is a user. A role hands out temporary credentials instead." },
+    { id:"data", step:2, x:24, y:152, w:200, h:48, label:"DATA\n  s3://bucket/data/", detail:"Prepared once and stored, so every run trains on the same file. The channel appears at /opt/ml/input/data/train." },
+    { id:"train", step:3, x:276, y:152, w:200, h:56, label:"TRAIN\n  ModelTrainer · job\n  model.tar.gz in S3", detail:"model.export into /opt/ml/model/1; SageMaker packs and uploads it. Billed from start to upload; StoppingCondition caps it." },
+    { id:"deploy", step:4, x:276, y:236, w:200, h:56, label:"DEPLOY\n  model · config · endpoint\n  serverless or real-time", detail:"Serverless bills per second and has cold starts; real-time bills per hour and stays warm. Requests carry instances, answers carry predictions." },
+    { id:"registry", step:5, x:24, y:236, w:200, h:56, label:"REGISTRY\n  versions · approval\n  blue/green rollback", detail:"A model package group holds numbered versions with PendingManualApproval, Approved or Rejected. Guardrails roll back on an alarm, real-time only." },
+    { id:"pipe", step:6, x:24, y:320, w:200, h:48, label:"PIPELINE\n  prep · train · eval · gate · register", detail:"ProcessingStep, TrainingStep, ProcessingStep, ConditionStep, ModelStep. upsert stores it; start runs it." },
+    { id:"monitor", step:6, x:276, y:320, w:200, h:48, label:"MONITOR\n  CloudWatch · drift", detail:"Capture, baseline, compare, alert. Alarms on Invocation5XXErrors and ModelLatency need no labels." },
+    { id:"mlops", step:7, x:24, y:398, w:452, h:46, label:"MLOPS\n  versioned · repeatable · gated · watched", detail:"Versioned data and models, repeatable training, gated deployment, monitoring." },
+    { id:"agent", step:7, x:24, y:466, w:452, h:46, label:"LLM AGENT\n  container · serverless function · AgentCore", detail:"The model is hosted by Bedrock, so the agent is application code. Monitor it with traces, an audit log and alarms on cost, latency and errors." },
+    { id:"check", step:8, x:24, y:536, w:452, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"svc", to:"role", label:"runs as" },
+    { id:"e2", step:1, from:"role", to:"user", label:"not the same", dir:"-" },
+    { id:"e3", step:2, from:"role", to:"data", label:"reads" },
+    { id:"e4", step:3, from:"data", to:"train", label:"channel" },
+    { id:"e5", step:4, from:"train", to:"deploy", label:"model.tar.gz" },
+    { id:"e6", step:5, from:"train", to:"registry", label:"register" },
+    { id:"e7", step:5, from:"registry", to:"deploy", label:"approved" },
+    { id:"e8", step:6, from:"deploy", to:"monitor", label:"metrics" },
+    { id:"e9", step:6, from:"pipe", to:"registry", label:"ModelStep" },
+    { id:"e10", step:7, from:"pipe", to:"mlops", dir:"-" },
+    { id:"e11", step:7, from:"monitor", to:"mlops", dir:"-" },
+    { id:"e12", step:7, from:"mlops", to:"agent", label:"same habits" },
+    { id:"e13", step:8, from:"agent", to:"check", dir:"-" }
+  ],
+  captions: [
+    "A managed ML service runs the machines, containers, storage and endpoints around your own model; Bedrock hosts someone else's. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "SageMaker acts through an execution role it assumes, with temporary credentials; a user is one person's long-term keys.",
+    "The lifecycle starts with data prepared once and stored in S3, read in the container as a channel.",
+    "A training job runs the script in a TensorFlow container and leaves a SavedModel inside model.tar.gz in S3.",
+    "Deployment is a model, an endpoint configuration and an endpoint: serverless for idle gaps, real-time for steady traffic.",
+    "The registry numbers versions and gates them with an approval status; blue/green rolls a real-time endpoint back on an alarm.",
+    "Monitoring watches errors, latency and drift; a pipeline turns prep, train, evaluate and register into a stored graph.",
+    "MLOps joins it all up, and an LLM agent that calls Bedrock runs as ordinary application code with traces and alarms.",
+    "You can now walk the lifecycle from data to monitoring, pick an endpoint type and say when SageMaker is the right tool."
+  ]
+};
+window.QUIZ = {
+  id: "w11-d2",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "Which file does a SageMaker training job hand to deployment?",
+      options: ["The .keras file the script saved", "model.tar.gz in S3, packed from /opt/ml/model", "The training container image", "The job's CloudWatch log"], answer: 1,
+      explain: "SageMaker compresses whatever the script wrote to /opt/ml/model into model.tar.gz and uploads it to S3. The model resource of an endpoint points at that path." },
+    { type: "tf", stem: "A real-time SageMaker endpoint can be converted into a serverless endpoint in place.", answer: false,
+      explain: "AWS says you cannot convert an instance-based, real-time endpoint to a serverless endpoint. You create a new serverless endpoint configuration and endpoint instead." },
+    { type: "mcq", stem: "Which of these does SageMaker Serverless Inference NOT offer? Select all that apply.",
+      options: ["GPUs", "Data capture", "Scaling down to zero", "Deployment guardrails such as blue/green"], answer: [0, 1, 3],
+      explain: "Serverless excludes GPUs and data capture, and guardrails apply only to real-time and asynchronous endpoints. Scaling to zero is the feature serverless is chosen for." },
+    { type: "match", stem: "Match each SDK v2 training name to its SDK v3 replacement.",
+      pairs: [
+        { l: "estimator.fit(...)", r: "trainer.train(input_data_config=[...])" },
+        { l: "instance_type", r: "Compute" },
+        { l: "entry_point and source_dir", r: "SourceCode" },
+        { l: "max_run", r: "StoppingCondition" }
+      ],
+      explain: "ModelTrainer replaced the v2 Estimators, and each v2 argument moved into a small settings class: Compute, SourceCode, InputData and StoppingCondition." },
+    { type: "scq", stem: "A training job fails with AccessDenied reading s3://digits-data/, yet your own IAM user can read that bucket. Where do you look first?",
+      options: ["Your user's access keys", "The execution role's S3 permissions", "The TensorFlow version in the container", "The instance type"], answer: 1,
+      explain: "The job runs as the execution role. With only AmazonSageMakerFullAccess, the role reaches buckets whose name contains sagemaker or aws-glue, so digits-data fails." },
+    { type: "open", stem: "In three or four sentences, walk an interviewer through a model's lifecycle on SageMaker, naming what passes between the stages.",
+      hint: "Data, train, a gate, deploy, monitor.",
+      model: "The prepared data sits in S3 and a training job reads it as a channel, runs my script in a TensorFlow container and writes model.tar.gz back to S3. I register that artifact as a version in the Model Registry, and approval is the gate a deploy workflow listens for. Deployment creates a model, an endpoint configuration and a serverless or real-time endpoint. CloudWatch alarms on errors and latency, plus drift checks against a training baseline, watch it afterwards." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

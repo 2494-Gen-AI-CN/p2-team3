@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="tc-day" content="w10d5">
+<title>W10·D5 — Agentic AI concepts &amp; LangGraph fundamentals | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../../assets/css/style.css?v=20261214">
+<script src="../../assets/js/theme.js?v=20261214"></script>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../../exit-criteria/index.html">Exit criteria</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="progressbar"><i></i></span></div>
+</div>
+
+<main class="lesson2" id="reading-main">
+  <div class="reading2col">
+
+    <nav class="toc" aria-label="On this page"></nav>
+
+    <article class="reading-col">
+      <div class="lede">
+        <h1>Agentic AI concepts &amp; LangGraph fundamentals: a support desk that decides its own next step</h1>
+        <div class="meta">
+          <span><b>Week 10</b> · Day 5</span>
+          <span>Fri Dec 18, 2026</span>
+          <span>LangGraph &amp; agentic AI</span>
+          <span><b>~47 min</b> · reference notes @150 wpm · diagram · check</span>
+          <span class="verified">Sources checked 2026-12-07 · python 3.12.10 · langgraph 1.2.25 · langgraph-checkpoint 4.3.2 · langgraph-prebuilt 1.1.3 · langchain 1.5.2 · langchain-core 1.9.0 · langchain-aws 1.10.0 · pydantic 2.14.4</span>
+        </div>
+        <p class="summary">This page starts from Thursday's result: a help-centre chatbot that runs the same fixed
+        steps for every message, wrapped in a small LangGraph graph that keeps each conversation under a thread id, and
+        grows it into a support desk in <code>support.py</code>. It explains what makes a program an agent, its four core components, and why a forward-only
+        chain cannot loop, retry or wait for a person. It then teaches LangGraph's state, nodes, edges, reducers,
+        conditional edges and a capped loop, the checkpointer and middleware on a prebuilt agent, tool calls run together, and human
+        approval with <code>interrupt</code> and its middleware. Afterwards you can tell an LLM call, a chain and an
+        agent apart, read the desk's graph, and say where a person should approve a refund. The langchain-core and
+        langchain-aws versions above are week 9's pins in <code>requirements.txt</code>, not the newest releases.</p>
+        <div class="ix-legend"></div>
+      </div>
+
+      <section class="step" data-diagram="0" data-step="0">
+        <div class="tag">Agentic AI</div>
+        <h2>LLMs, chains and agents, and the four core components</h2>
+        <h3>One request answered three ways</h3>
+        <p>Take one customer message, "Where is order 1042 and can I still return it?", and three programs to
+        answer it:</p>
+        <ul>
+          <li>A single LLM call sends the message to the model, which has never seen the shop's orders and can only
+          guess.</li>
+          <li>A chain runs steps the developer fixed in advance, such as Tuesday's clean, retrieve and answer. No help
+          article knows where order 1042 is.</li>
+          <li>An agent lets the model decide to look the order up, then the return policy, and answer once it has
+          both.</li>
+        </ul>
+        <p>LangChain's definition: "An agent is a model calling tools in a loop until a given task is
+        complete".<sup class="cite"><a href="#src-1">1</a></sup> A tool is a function of your program that the model
+        may ask it to run. Because of the loop, the number of steps is settled while the program runs.</p>
+        <p>The examples on this page run in one Python session, in order, inside <code>rag-chatbot/</code> with week
+        9's venv and AWS profile. The support desk's two tools live in <code>orders.py</code>:</p>
+<pre><code>ORDERS = json.loads(Path(ORDERS_FILE).read_text(encoding="utf-8"))
+
+
+@tool
+def look_up_order(order_id: str) -&gt; str:
+    """Look up one order by its four-digit number, such as 1042, and return its details."""
+    if order_id not in ORDERS:
+        raise LookupError(f"There is no order {order_id}.")
+    return f"Order {order_id}: {json.dumps(ORDERS[order_id])}"
+
+
+@tool
+def issue_refund(order_id: str) -&gt; str:
+    """Refund one order in full. Simulated: it writes one line to the refunds log."""
+    total = ORDERS[order_id]["total"]
+    write_log({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "order_id": order_id, "amount": total, "simulated": True}, REFUNDS_LOG)
+    return f"A refund of {total:.2f} dollars for order {order_id} is recorded."</code></pre>
+        <p><code>issue_refund</code> moves no money; it appends one line to <code>logs/refunds.jsonl</code>.</p>
+<pre><code>from chatbot import make_model
+from orders import ORDERS, issue_refund, look_up_order
+
+MODEL = make_model()
+print(look_up_order.name, "|", look_up_order.description)
+print(look_up_order.tool_call_schema.model_json_schema())</code></pre>
+<pre class="out">look_up_order | Look up one order by its four-digit number, such as 1042, and return its details.
+{'description': 'Look up one order by its four-digit number, such as 1042, and return its details.', 'properties': {'order_id': {'title': 'Order Id', 'type': 'string'}}, 'required': ['order_id'], 'title': 'look_up_order', 'type': 'object'}</pre>
+        <p>These two lines are what the model is told about <code>look_up_order</code>. Now the agent; its message,
+        a dict with a role and content, is another way to write a <code>HumanMessage</code>:</p>
+<pre><code>from langchain.agents import create_agent
+from prompts import ORDERS_PROMPT
+
+agent = create_agent(MODEL, tools=[look_up_order], system_prompt=ORDERS_PROMPT)
+result = agent.invoke({"messages": [{"role": "user", "content": "Where is order 1042?"}]})
+print([m.type for m in result["messages"]])
+call = result["messages"][1].tool_calls[0]
+print(call["name"], call["args"])</code></pre>
+<pre class="out">['human', 'ai', 'tool', 'ai']
+look_up_order {'order_id': '1042'}</pre>
+        <p><code>make_orders_agent</code> in <code>orders.py</code> returns this agent. The first printed line is the conversation the agent kept: the customer's message, the model's request for
+        the tool, the tool's result and the answer. The second line is that request: the model chose the tool and
+        <code>'1042'</code>, and the program ran the function.<sup class="cite"><a href="#src-1">1</a></sup></p>
+        <p>The answer's text is <code>result["messages"][-1].text</code>; the request message has none.</p>
+        <h3>Workflows and agents: who decides the next step</h3>
+        <p>LangGraph's documentation splits these systems in two. Workflows "have predetermined code paths"; agents
+        "define their own processes and tool usage".<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <table>
+          <thead><tr><th>System</th><th>Who picks the next step</th><th>Model calls per message</th><th>Recognise it by</th></tr></thead>
+          <tbody>
+            <tr><td>LLM call</td><td>nobody: there is one step</td><td>one</td><td><code>MODEL.invoke([...])</code></td></tr>
+            <tr><td>Chain</td><td>the developer, in code</td><td>known before the call</td><td><code>prompt | model | parser</code></td></tr>
+            <tr><td>Agent</td><td>the model, at run time</td><td>not known in advance</td><td><code>create_agent(model, tools=[...])</code></td></tr>
+          </tbody>
+        </table>
+        <p>Autonomy is a matter of degree. Agents "can make decisions about the tools they use and how to solve
+        problems",<sup class="cite"><a href="#src-2">2</a></sup> and a LangChain article measures it by how much of the
+        control flow the model owns.<sup class="cite"><a href="#src-3">3</a></sup></p>
+        <p>A router is not an agent. Wednesday's router picks one of two branches the developer wrote and calls no tool,
+        and LangGraph's docs list routing as a workflow pattern.<sup class="cite"><a href="#src-2">2</a></sup></p>
+        <h3>The four core components</h3>
+        <p>A survey of LLM agents names memory, planning and action among an agent's modules, with tool calls inside
+        action (Section 2.1).<sup class="cite"><a href="#src-4">4</a></sup> This page uses four: autonomy, planning,
+        memory and tool use:</p>
+        <table>
+          <thead><tr><th>Component</th><th>What it means</th><th>In the support desk</th></tr></thead>
+          <tbody>
+            <tr><td>Autonomy</td><td>the model picks the tool and when to stop</td><td>it chose the order lookup</td></tr>
+            <tr><td>Planning</td><td>splitting the task into steps, updated after each result</td><td>order first, then the return policy</td></tr>
+            <tr><td>Memory</td><td>what the program keeps between steps and turns</td><td>Thursday's checkpointed conversation</td></tr>
+            <tr><td>Tool use</td><td>asking the program to run a function, then reading the result</td><td><code>look_up_order</code></td></tr>
+          </tbody>
+        </table>
+        <p>ReAct (reason and act) is a pattern where the model alternates between reasoning and tool calls:
+        "reasoning traces help the model induce, track, and update action plans", while actions
+        "interface with external sources".<sup class="cite"><a href="#src-5">5</a></sup> The agent loop above is that
+        cycle: plan, call a tool, read the result, plan again.</p>
+        <p>"Short term memory lets your application remember previous interactions within a single thread or
+        conversation".<sup class="cite"><a href="#src-6">6</a></sup> Long-term memory, kept across conversations, is next Monday's topic.</p>
+        <p>More autonomy means less predictability, so Nova's guide recommends greedy decoding, always taking the most
+        likely next word, for reliable tool calls; this course runs at temperature 0.2.<sup class="cite"><a href="#src-7">7</a></sup></p>
+        <h3>How a model uses a tool when it can only write text</h3>
+        <p>The program describes each tool to the model as a name, a description and a JSON schema of its
+        arguments. To use a tool, the model replies with a tool name and arguments that fit the schema,
+        and the reply's stop reason, the field that says why the model stopped writing, is
+        <code>'tool_use'</code>.<sup class="cite"><a href="#src-8">8</a></sup> The program
+        runs the function and sends the result back as a tool message, which the model reads on its next call.</p>
+        <p>The <code>@tool</code> decorator, the <code>@</code> line that wraps the function below it, builds that
+        description. "By default, the tool name comes from the function name", the docstring becomes the
+        description, and "Type hints are required as they define the tool's input
+        schema".<sup class="cite"><a href="#src-9">9</a></sup> A type hint is an annotation such as
+        <code>order_id: str</code> on a parameter, and <code>-&gt; str</code> annotates the return value.</p>
+        <p>In the first output, the name came from the function, the description from the docstring, and
+        <code>'type': 'string'</code> with <code>'required': ['order_id']</code> from <code>order_id: str</code>. That
+        is why the model sent <code>'1042'</code> as a string, matching the string keys of <code>ORDERS</code>. A vague
+        docstring gives the model a vague idea of when to call the tool.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>An LLM call is one step, a chain runs fixed steps, an agent loops over tools.</li>
+          <li>The four components are autonomy, planning, memory and tool use.</li>
+          <li>A tool call is the model returning a name and arguments that fit a schema.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>An LLM call is one request and one reply. A chain is a fixed sequence of steps I wrote, so I know the cost
+          in advance. An agent is a model calling tools in a loop and deciding when to stop, so I'd pick it only when
+          requests need different steps.</p>
+          <p>A model can't run code. It returns a tool name and arguments that fit a schema built from my function's type
+          hints and docstring, and my program runs the function.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="1">
+        <div class="tag">Limits of chains</div>
+        <h2>Why fixed chains fall short</h2>
+        <h3>A chain runs forward once</h3>
+        <p>A LangChain chain built with the pipe is a <code>RunnableSequence</code>, a "Sequence of Runnable objects,
+        where the output of one is the input of the next".<sup class="cite"><a href="#src-10">10</a></sup> Data moves
+        one way. The last step's output is the chain's output, and nothing points back to an earlier step.</p>
+<pre><code>from langchain_core.runnables import RunnableLambda
+
+clean = RunnableLambda(lambda text: text.strip())
+shout = RunnableLambda(lambda text: text.upper())
+chain = clean | shout
+print(type(chain).__name__, len(chain.steps))
+print(chain.invoke("  where is order 1042?  "))</code></pre>
+<pre class="out">RunnableSequence 2
+WHERE IS ORDER 1042?</pre>
+        <p>Two functions joined by <code>|</code> became a sequence of two steps. The text went through
+        <code>clean</code> and then <code>shout</code>, once, in that order; no step can send it back or ask what
+        happened last time.</p>
+        <p>Wednesday's router was the first branch in the week's chatbot: a <code>RunnableLambda</code> that returns a
+        runnable, so each message takes the help-centre path or the other path. A branch is still forward-only: the
+        chain picks a path, runs it once, and stops, and cannot look at its own answer and try again.</p>
+        <p>You can tell the two shapes apart on sight. A chain is written <code>clean | rag | answer</code>, a straight
+        line. A graph that loops has an edge back, such as the support desk's <code>add_edge("revise", "critic")</code>,
+        which sends a rewritten draft back to the critic step.</p>
+        <h3>Loops, retries and waiting for a person</h3>
+        <p>Three kinds of behaviour need control to go backwards or to stop and wait, and a forward-once chain cannot
+        express any of them:</p>
+        <ul>
+          <li>Looping until a check passes. In the evaluator-optimizer pattern one model call writes a response and
+          another evaluates it, and the pair repeats until the evaluation passes.<sup class="cite"><a href="#src-2">2</a></sup></li>
+          <li>Retrying after an error, with the error kept so the next attempt can use it.</li>
+          <li>Waiting for a person: stopping halfway, keeping everything computed so far, and carrying on when the
+          person answers, perhaps a day later. The desk's refund node waits this way (step 7).</li>
+        </ul>
+        <p>LangGraph's guide to designing an agent sorts the errors a long-running agent meets into five kinds, each
+        with its own handling:<sup class="cite"><a href="#src-11">11</a></sup></p>
+        <table>
+          <thead><tr><th>Kind of error</th><th>How the agent handles it</th></tr></thead>
+          <tbody>
+            <tr><td>Transient, such as a network failure</td><td>a retry policy runs the step again</td></tr>
+            <tr><td>LLM-recoverable, such as a malformed model reply</td><td>store the error in the state and loop back to the model</td></tr>
+            <tr><td>User-fixable, such as missing information</td><td>pause with <code>interrupt()</code> and wait for a person</td></tr>
+            <tr><td>Still failing after its retries</td><td>an error handler runs a compensation branch</td></tr>
+            <tr><td>Unexpected</td><td>fail, so a developer can look</td></tr>
+          </tbody>
+        </table>
+        <p>Every row except the last needs two things a chain lacks: state that survives between steps, and a way to
+        send control somewhere other than the next step. A compensation branch is a path that undoes or makes up for
+        a half-finished action.</p>
+        <h3>What the predictability of a chain is worth</h3>
+        <p>LangChain's retrieval guide rates 2-step RAG, a fixed chain, as high control, low flexibility and fast, and
+        agentic RAG as low control, high flexibility and variable latency.<sup class="cite"><a href="#src-12">12</a></sup></p>
+        <p>From Wednesday on, the chatbot makes four model calls for every help-centre message: clean,
+        route, rewrite and answer. A thousand messages are four thousand calls, known before any of them is sent. An
+        agent's count depends on how many tools the model decides to call. The order question above took two calls,
+        yet an agent may keep looping until its recursion limit, a cap the runtime puts on the number of steps in one
+        run, stops it.<sup class="cite"><a href="#src-1">1</a></sup><sup class="cite"><a href="#src-13">13</a></sup></p>
+        <p>So a chain stays the right tool when every request needs the same steps and the cost has to be known up
+        front. A graph earns its extra code when the program must loop, retry or wait.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A chain is a sequence that runs forward once, even when it branches.</li>
+          <li>Loops, retries and waiting for a person need state kept between steps.</li>
+          <li>A chain's call count is fixed; an agent's depends on the model's choices.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A chain runs its steps forward once. Even a router only picks one path and runs it. It can't loop until an
+          answer passes a check, retry with the error in hand, or stop and wait for a person, because it keeps no state
+          between steps and has no edge going back.</p>
+          <p>To retry until a check passes I'd build a graph: a checker node whose conditional edge sends control back
+          to the generator, with the error stored in the state for the next attempt.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="2">
+        <div class="tag">LangGraph overview</div>
+        <h2>From LangChain to LangGraph, and LangGraph in one picture</h2>
+        <h3>From chains to LCEL to a graph runtime</h3>
+        <p>The way LangChain builds programs has changed in stages, and code from each stage is still around:</p>
+        <ol>
+          <li>Named chain classes and the old agent executor, a class that ran an agent's loop. Both now live in the
+          legacy package <code>langchain-classic</code>.<sup class="cite"><a href="#src-32">32</a></sup><sup class="cite"><a href="#src-33">33</a></sup></li>
+          <li>LCEL, the pipe of runnables from Tuesday's page, for fixed sequences.</li>
+          <li>LangGraph, a runtime for graphs of steps that share a state and can save it.
+          <a href="day-4-conversation-memory-and-streamlit.html">Thursday's memory graph</a>, one node around the
+          fixed pipeline with a checkpointer, was the week's first, and the support desk grows from it.</li>
+          <li>LangChain 1.x's <code>create_agent</code>, a ready-made agent built on LangGraph, customised through
+          middleware.</li>
+        </ol>
+        <p>The LangChain 1.0 release notes call <code>create_agent</code> "The new standard for building agents in
+        LangChain, replacing <code>langgraph.prebuilt.create_react_agent</code>", and add: "Because create_agent is
+        built on LangGraph, you automatically get built in support for long running and reliable
+        agents".<sup class="cite"><a href="#src-15">15</a></sup> LangGraph's own 1.0 "keeps the core graph APIs and
+        execution model unchanged".<sup class="cite"><a href="#src-16">16</a></sup>
+        Old agent code has changed more, and step 8 maps each old name to its current form.</p>
+        <h3>What LangGraph is</h3>
+        <p>"LangGraph is a low-level orchestration framework and runtime for long-running, stateful
+        agents".<sup class="cite"><a href="#src-17">17</a></sup> In plainer words, it decides which step runs when,
+        runs those steps itself, and keeps one shared record of the work, the state, from step to step. Low-level means
+        it gives you the parts, not a finished agent.</p>
+        <p>LangGraph in one picture has four parts:</p>
+        <ul>
+          <li>the state, a dict every step reads and updates</li>
+          <li>nodes, plain Python functions that take the state and return updates</li>
+          <li>edges, which say what runs next, either fixed or chosen by a function</li>
+          <li>a checkpointer, which saves the state after each step under a thread id</li>
+        </ul>
+        <p>The checkpointer is what makes a run long-running. Among the uses LangGraph's persistence guide lists for
+        saved checkpoints, this page relies on two:<sup class="cite"><a href="#src-18">18</a></sup></p>
+        <ul>
+          <li>conversation continuity, where the next call on a thread starts from the saved state</li>
+          <li>human-in-the-loop workflows, where a run pauses for a person and continues later</li>
+        </ul>
+        <p>When an agent waits a day for approval, no function stays blocked: the run stops, and a later call
+        continues it from the saved state. This is durable execution.</p>
+        <p>The overview's advice is to "Use LangGraph when you need explicit control over state and control flow", and
+        "If you want a higher-level agent loop first, use Deep Agents or LangChain agents".<sup class="cite"><a href="#src-17">17</a></sup> The cost of that control
+        is code: you write each node and each edge yourself.</p>
+<pre><code>python -m pip show langgraph</code></pre>
+        <p>In the course's <code>rag-chatbot/.venv</code> it prints, among other lines, <code>Version: 1.2.25</code>,
+        the latest release on PyPI.<sup class="cite"><a href="#src-19">19</a></sup> It arrived as a
+        dependency of langchain 1.5.2.</p>
+        <h3>Where create_agent and middleware fit</h3>
+        <p><code>create_agent</code> is built on LangGraph.<sup class="cite"><a href="#src-15">15</a></sup> It
+        returns a <code>CompiledStateGraph</code>, the same type a hand-built graph becomes after compiling. Everything this page teaches about graphs
+        therefore applies to the prebuilt agent too: its state, its checkpointer and its drawing.</p>
+        <p>Middleware is the 1.x way to change what that agent does. "Middleware exposes hooks before and after each of
+        those steps", the steps being the model call and the tool calls, and "Middleware is not a separate runtime:
+        hooks run inside the compiled LangGraph that create_agent returns".<sup class="cite"><a href="#src-20">20</a></sup>
+        A hook is a function the framework calls at a fixed moment, such as just before each model call. Step 6 adds
+        two built-in middlewares to an agent.</p>
+        <p>You recognise LangGraph code by three lines: an import such as
+        <code>from langgraph.graph import StateGraph, START, END</code>, a call to
+        <code>builder.compile(checkpointer=...)</code>, and sometimes
+        <code>print(graph.get_graph().draw_mermaid())</code>, which prints the graph as Mermaid text, a plain-text
+        diagram format.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>LangChain went from chain classes to LCEL to LangGraph, with create_agent built on LangGraph.</li>
+          <li>LangGraph is a low-level runtime that keeps state across steps and can save it.</li>
+          <li>Middleware hooks run inside the graph that create_agent returns.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>LangGraph is LangChain's low-level runtime for stateful agents. LCEL gives me fixed pipelines; LangGraph adds
+          a shared state, loops and branches, and checkpoints, so a run can pause, wait for a person and resume.
+          LangChain's create_agent is built on it, and middleware hooks run inside that graph.</p>
+          <p>Durable execution means the state is saved as the run goes. If an agent waits a day for approval, nothing
+          stays blocked; a later call continues from the saved checkpoint.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="3">
+        <div class="tag">Fundamentals</div>
+        <h2>The graph: state, nodes, edges and reducers</h2>
+        <h3>State: the shared dict every node reads</h3>
+        <p><a href="day-4-conversation-memory-and-streamlit.html">Thursday's memory graph</a> used <code>MessagesState</code>, a ready-made state whose one built-in key,
+        <code>messages</code>, came with its own rule for adding messages, and its graph ran from <code>START</code> to
+        one node.<sup class="cite"><a href="#src-21">21</a></sup> This step declares a state from scratch, chooses its
+        rule for each key, and ends the graph with <code>END</code>.</p>
+        <p>The state can be declared as a <code>TypedDict</code> or a Pydantic model, among other
+        forms.<sup class="cite"><a href="#src-13">13</a></sup> This page uses <code>TypedDict</code>: you write a
+        <code>class</code> whose body lists each key with its type, and at run time the graph passes an ordinary dict
+        with those keys.<sup class="cite"><a href="#src-22">22</a></sup></p>
+        <p>Python does not check a <code>TypedDict</code> while the program runs, so a node that returns
+        <code>"destinaton"</code> by mistake is not stopped; only a type checker, a separate tool that reads the type
+        hints without running the program, would flag it.<sup class="cite"><a href="#src-22">22</a></sup></p>
+<pre><code>import operator
+from typing import Annotated, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+
+class State(TypedDict):
+    """The record every node reads."""
+    steps: Annotated[list[str], operator.add]
+
+
+def a(state):
+    """First node."""
+    return {"steps": ["a"]}
+
+
+def b(state):
+    """Second node."""
+    return {"steps": ["b"]}
+
+
+builder = StateGraph(State)
+builder.add_node("a", a)
+builder.add_node("b", b)
+builder.add_edge(START, "a")
+builder.add_edge("a", "b")
+builder.add_edge("b", END)
+toy = builder.compile()
+print(toy.invoke({"steps": []}))</code></pre>
+<pre class="out">{'steps': ['a', 'b']}</pre>
+        <h3>Nodes, edges, START, END and compile</h3>
+        <p>A node is a function that receives the current state and returns a dict holding only the keys it changes:
+        "Nodes return partial updates".<sup class="cite"><a href="#src-13">13</a></sup> Node <code>a</code> ignores what
+        it receives and returns <code>{"steps": ["a"]}</code>. <code>add_node</code> registers a function under a name,
+        and the edges use that name.</p>
+        <p><code>START</code> "is the virtual entry that delivers user input into the graph" and <code>END</code> "marks
+        a terminal edge",<sup class="cite"><a href="#src-13">13</a></sup> so the three <code>add_edge</code> lines say:
+        start at <code>a</code>, go to <code>b</code>, then stop. <code>StateGraph(State)</code> is only a builder, and
+        "You must compile the graph before you invoke or stream it".<sup class="cite"><a href="#src-13">13</a></sup>
+        <code>compile()</code> returns the runnable graph, which has the same <code>invoke</code> as a chain.</p>
+        <p>The input held an empty list, <code>a</code> added <code>["a"]</code>, <code>b</code> added
+        <code>["b"]</code>, and <code>invoke</code> returned the final state.</p>
+        <h3>Reducers: when an update adds instead of replacing</h3>
+        <p>"With no reducer, updates overwrite the previous value", and "Reducers control how node updates merge into
+        state".<sup class="cite"><a href="#src-13">13</a></sup> A reducer is the function that joins a node's update to
+        the value already stored. The line <code>steps: Annotated[list[str], operator.add]</code> attaches one.
+        <code>Annotated</code> adds extra information to a type:<sup class="cite"><a href="#src-22">22</a></sup> Python
+        ignores its second argument, and LangGraph reads it as the reducer.</p>
+        <p><code>operator.add(a, b)</code> returns <code>a + b</code>,<sup class="cite"><a href="#src-23">23</a></sup> and
+        <code>+</code> on two lists joins them. With <code>['a']</code> stored and <code>['b']</code> returned, the
+        reducer computes <code>['a'] + ['b']</code>, which is <code>['a', 'b']</code>. Without the reducer the stored
+        value would become <code>['b']</code>.</p>
+        <p>That is why a key that several nodes add to, such as a log of the steps taken, needs a reducer, while a key
+        one node sets, such as the desk's route, does not. The update must have the reducer's type: a node returning
+        <code>{"steps": "a"}</code> fails with <code>TypeError: can only concatenate list (not "str") to
+        list</code>.<sup class="cite"><a href="#src-23">23</a></sup></p>
+        <p>In other people's code the same idea appears as <code>messages: Annotated[list, add_messages]</code>, the
+        message reducer inside <code>MessagesState</code> and inside <code>create_agent</code>'s state. It appends new
+        messages, which is how Thursday's graph grew its conversation one turn at a time. The desk's
+        <code>DeskState</code> inherits it from Thursday's <code>ChatState</code>, while each key the desk adds, such
+        as <code>draft</code>, is replaced by the next update.</p>
+        <h3>Super-steps, and two writes to one key</h3>
+        <p>LangGraph runs a graph in rounds called super-steps. In one super-step every node that is ready runs, and
+        their updates are merged into the state before the next round.<sup class="cite"><a href="#src-13">13</a></sup>
+        Two nodes that both follow <code>START</code> run in the same round, and if both write a key that has no
+        reducer, LangGraph cannot choose between them.</p>
+<pre><code>class Plain(TypedDict):
+    """A key with no reducer."""
+    last: str
+
+
+plain = StateGraph(Plain)
+plain.add_node("x", lambda state: {"last": "x"})
+plain.add_node("y", lambda state: {"last": "y"})
+plain.add_edge(START, "x")
+plain.add_edge(START, "y")
+plain.add_edge("x", END)
+plain.add_edge("y", END)
+plain.compile().invoke({"last": ""})</code></pre>
+        <p>The run stops with <code>InvalidUpdateError: At key 'last': Can receive only one value per step. Use an
+        Annotated key to handle multiple values.</code> The message names the fix: give <code>last</code> a
+        reducer.<sup class="cite"><a href="#src-13">13</a></sup> A <code>lambda</code> is a one-line function without a
+        name, used here because each node is a single return.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>State is a typed dict that every node reads; Python does not check it at run time.</li>
+          <li>A node returns only the keys it changes, and edges name what runs next.</li>
+          <li>A reducer joins an update to the stored value; without one the update replaces it.</li>
+          <li>Two nodes writing one plain key in the same super-step raise InvalidUpdateError.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A LangGraph graph is a shared state plus nodes and edges. Each node takes the state and returns only the
+          keys it changes, edges say what runs next from START to END, and I compile the builder before I invoke
+          it.</p>
+          <p>A reducer decides how an update joins the stored value; the default is to overwrite. A list several nodes
+          append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a
+          plain key raise InvalidUpdateError.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="4">
+        <div class="tag">Branching</div>
+        <h2>Branching with conditional edges</h2>
+        <h3>The support desk: classify, then one of four routes</h3>
+        <p>The desk branches on a label the model writes: a <code>Request</code> from <code>schemas.py</code>, a
+        Pydantic model like Wednesday's <code>Route</code>, stored in the <code>DeskState</code> of
+        <code>support.py</code>:</p>
+<pre><code>class Request(BaseModel):
+    """Where the support desk should send a customer's message, and the order it names."""
+
+    destination: Literal["help_centre", "orders", "refund", "other"] = Field(
+        description="help_centre for how-to and policy questions about accounts, payments, "
+                    "delivery, returns, refunds or the shop's app; orders for the status of "
+                    "one numbered order; refund only when the customer asks for their money "
+                    "back on one numbered order; other for anything else."
+    )
+    order_id: str = Field(default="none",
+                          description="The four-digit order number in the question, or none.")
+
+
+class DeskState(ChatState):
+    """One conversation at the desk: ChatState's keys, the route, the order and the reply."""
+
+    destination: str
+    order_id: str
+    context: str
+    draft: str
+    decision: str
+    feedback: str
+    approved: bool
+    revisions: int
+    outcome: str</code></pre>
+        <p>The <code>Literal</code> allows only four strings,<sup class="cite"><a href="#src-22">22</a></sup> and
+        <code>order_id</code> defaults to <code>"none"</code> for a message with no order. The nodes are functions
+        inside <code>build_desk</code>:</p>
+<pre><code>def build_desk():
+    """Build the support desk graph, with an in-memory checkpointer."""
+    model = make_model()
+    clean = make_clean_chain()
+    triage = ROUTE_PROMPT | model.with_structured_output(Request)
+    # ... the RAG chain, the orders agent, the reviewer and the reviser
+
+    def classify(state):
+        """Rewrite the newest message as a question, then pick its route and order number."""
+        history = get_buffer_string(recall(state["messages"][:-1], MEMORY_MODE)) or "(none)"
+        question = clean.invoke({"message": state["messages"][-1].content, "history": history})
+        request = triage.invoke({"question": question})
+        return {"question": question, "destination": request.destination,
+                "order_id": request.order_id, "sources": [], "context": "", "draft": "",
+                "feedback": "none", "revisions": 0}
+
+    # ... the other nodes, then builder = StateGraph(DeskState) and one add_node per node
+    builder.add_node(classify)
+    builder.add_edge(START, "classify")
+    builder.add_conditional_edges(
+        "classify",
+        lambda state: state["destination"],
+        {"help_centre": "help_centre", "orders": "orders", "refund": "refund",
+         "other": "sent_to_person"},
+    )</code></pre>
+        <p><code>classify</code> rewrites the newest message using the conversation so far, labels it with
+        Wednesday's <code>ROUTE_PROMPT</code>, and resets the last message's keys. <code>add_node(classify)</code>
+        takes the node's name from the function.</p>
+        <h3>add_conditional_edges with a path map or a list</h3>
+        <p>To branch, you "Pass the source node and a routing function to call after that node runs", and "The routing
+        function receives the current graph state".<sup class="cite"><a href="#src-13">13</a></sup> The third argument,
+        <code>path_map</code>, may be a dict, a list of node names or <code>None</code>; when it is left out, the
+        function's return values must themselves be node names.<sup class="cite"><a href="#src-24">24</a></sup> The
+        desk's first branch passes a dict, which maps the label <code>other</code> to <code>sent_to_person</code>;
+        its later branches pass lists.</p>
+<pre><code>from support import build_desk
+
+desk = build_desk()
+config = {"configurable": {"thread_id": "d1"}}
+ask = {"messages": [{"role": "user", "content": "How long does a refund take to reach my card?"}]}
+state = desk.invoke(ask, config)
+print(state["destination"], state["outcome"], state["sources"])
+print(desk.get_graph().draw_mermaid())</code></pre>
+<pre class="out">help_centre completed ['kb-012']
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([&lt;p&gt;__start__&lt;/p&gt;]):::first
+	classify(classify)
+	help_centre(help_centre)
+	orders(orders)
+	refund(refund)
+	critic(critic)
+	revise(revise)
+	completed(completed)
+	rejected(rejected)
+	sent_to_person(sent_to_person)
+	__end__([&lt;p&gt;__end__&lt;/p&gt;]):::last
+	__start__ --&gt; classify;
+	classify -.-&gt; help_centre;
+	classify -.-&gt; orders;
+	classify -.-&gt; refund;
+	classify -. &amp;nbsp;other&amp;nbsp; .-&gt; sent_to_person;
+	critic -.-&gt; completed;
+	critic -.-&gt; revise;
+	critic -.-&gt; sent_to_person;
+	help_centre --&gt; critic;
+	orders --&gt; critic;
+	refund -.-&gt; completed;
+	refund -.-&gt; rejected;
+	revise --&gt; critic;
+	completed --&gt; __end__;
+	rejected --&gt; __end__;
+	sent_to_person --&gt; __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+</pre>
+        <p>The model labelled the message <code>help_centre</code>, the help route answered from
+        <code>kb-012</code>, and the run ended at <code>completed</code>; the label can vary.</p>
+        <p>In the Mermaid text, <code>--&gt;</code> is a fixed edge and <code>-.-&gt;</code> a conditional one; the
+        labelled edge is the path map's <code>other</code>. In one measured run Nova Lite routed four messages like
+        this:</p>
+        <table>
+          <thead><tr><th>Message</th><th>destination</th><th>order_id</th></tr></thead>
+          <tbody>
+            <tr><td>How long does a refund take to reach my card?</td><td>help_centre</td><td>none</td></tr>
+            <tr><td>Where is order 1042?</td><td>orders</td><td>1042</td></tr>
+            <tr><td>I want my money back for order 1045.</td><td>refund</td><td>1045</td></tr>
+            <tr><td>Who won the hockey game last night?</td><td>other</td><td>none</td></tr>
+          </tbody>
+        </table>
+        <p>A return type hint such as <code>-&gt; Literal["completed", "rejected"]</code> can name the targets
+        instead; with neither, the drawing "assumes the edge could transition to any node in the
+        graph".<sup class="cite"><a href="#src-24">24</a></sup></p>
+        <h3>A capped loop: critic, revise and a counter</h3>
+        <p>Before a draft is sent, the <code>critic</code> node, a second model call, checks it against the facts it
+        came from and fills a <code>Review</code>. A rejected draft goes to <code>revise</code>, then back. This is
+        step 2's evaluator-optimizer pattern:<sup class="cite"><a href="#src-2">2</a></sup> <code>classify</code>
+        plans, the help chain or agent executes, the critic checks.</p>
+<pre><code>    def critic(state):
+        """Check the draft against the facts and the shop's rules."""
+        review = reviewer.invoke({"context": state["context"], "draft": state["draft"]})
+        return {"approved": review.approved, "feedback": review.feedback}
+
+    def revise(state):
+        """Rewrite the draft from the facts and the critic's feedback."""
+        draft = reviser.invoke({"context": state["context"], "draft": state["draft"],
+                                "feedback": state["feedback"]})
+        return {"draft": draft.strip(), "revisions": state["revisions"] + 1}
+
+    def after_review(state):
+        """Send an approved draft; revise at most MAX_REVISIONS times, then ask a person."""
+        if state["approved"]:
+            return "completed"
+        if state["revisions"] &gt;= MAX_REVISIONS:
+            return "sent_to_person"
+        return "revise"
+
+    builder.add_conditional_edges("critic", after_review,
+                                  ["completed", "revise", "sent_to_person"])
+    builder.add_edge("revise", "critic")</code></pre>
+        <p>The edge from <code>revise</code> to <code>critic</code> is the loop. The model decides whether a draft
+        passes, so a critic that never approves would loop until the recursion limit stopped the
+        run.<sup class="cite"><a href="#src-13">13</a></sup> The <code>revisions</code> counter, capped by
+        <code>MAX_REVISIONS</code> (2), sends the message to a person instead, so every run ends at a named outcome
+        node.</p>
+<pre><code>ask = {"messages": [{"role": "user", "content": "Where is order 1047? Promise me it arrives by Friday."}]}
+for update in desk.stream(ask, {"configurable": {"thread_id": "c3"}}, stream_mode="updates"):
+    print(list(update))</code></pre>
+<pre class="out">['classify']
+['orders']
+['critic']
+['revise']
+['critic']
+['completed']</pre>
+        <p><code>stream</code> with <code>stream_mode="updates"</code> yields one update per finished node, keyed by
+        its name. The critic rejected a promised delivery date and the rewrite passed; a first draft that promises
+        nothing goes straight to <code>completed</code>.</p>
+        <h3>When the branch goes wrong</h3>
+        <p>Routing on a model's label means the branch is only as reliable as the classification. The
+        <code>Literal</code> in <code>Request</code> keeps the label inside four values, so the path map never
+        meets a fifth one.<sup class="cite"><a href="#src-22">22</a></sup> A wrong but valid label still slips
+        through, such as a refund-timeline question sent to <code>refund</code>, so a person approves every
+        refund.</p>
+        <p>A routing function that returns a name missing from the list fails at run time, not at
+        <code>compile()</code>:</p>
+<pre><code>bad = StateGraph(State)
+bad.add_node("a", a)
+bad.add_node("b", b)
+bad.add_edge(START, "a")
+bad.add_conditional_edges("a", lambda state: "c", ["b"])
+bad.add_edge("b", END)
+broken = bad.compile()
+broken.invoke({"steps": []})</code></pre>
+        <p><code>compile()</code> succeeds, and the <code>invoke</code> line raises <code>KeyError: 'c'</code> when the
+        edge is taken.<sup class="cite"><a href="#src-24">24</a></sup> In a real graph that error appears only for the
+        messages that take the broken branch, which is why a test should send one message down each branch.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>A conditional edge runs a function on the state and goes to the node it names.</li>
+          <li>A path map or a list names every node the function may lead to.</li>
+          <li>An edge back plus a counter in the state makes a loop that always ends.</li>
+          <li>A wrong name from the routing function fails when the edge runs, not at compile.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>A conditional edge has a routing function that reads the state after a node and returns the name of the
+          next node. In a support desk, the classify node stores a Literal label and a path map turns it into the
+          help, orders or refund node, or a person.</p>
+          <p>For a critic loop I add an edge from revise back to the critic and a revisions counter the routing
+          function checks, so at the cap the draft goes to a person and the loop always ends. A name that isn't a node
+          only fails with a KeyError when that edge runs, so I test each branch.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="5">
+        <div class="tag">Memory &amp; async</div>
+        <h2>The checkpointer on an agent, middleware, and tool calls run together</h2>
+        <h3>The checkpointer again: one thread, one saved state</h3>
+        <p><a href="day-4-conversation-memory-and-streamlit.html">Thursday's page</a> built memory from a checkpointer and a thread id: <code>InMemorySaver</code> saves the state
+        after every step under the <code>thread_id</code> in the config, and the next call on that thread starts from
+        it.<sup class="cite"><a href="#src-18">18</a></sup> With a custom state, a reducer key keeps
+        growing across calls on the same thread.</p>
+<pre><code>from langgraph.checkpoint.memory import InMemorySaver
+
+memo = builder.compile(checkpointer=InMemorySaver())
+t1 = {"configurable": {"thread_id": "t1"}}
+t2 = {"configurable": {"thread_id": "t2"}}
+print(memo.invoke({"steps": []}, t1)["steps"])
+print(memo.invoke({"steps": []}, t1)["steps"])
+print(memo.invoke({"steps": []}, t2)["steps"])</code></pre>
+<pre class="out">['a', 'b']
+['a', 'b', 'a', 'b']
+['a', 'b']</pre>
+        <p>This is step 4's two-node builder compiled again with a checkpointer. The second call on <code>t1</code>
+        loaded the saved <code>['a', 'b']</code>, the empty input added nothing, and the nodes added their names again.
+        <code>t2</code> is a new thread, so it starts empty. Reusing a thread id for a new conversation therefore
+        carries the old one's state forward.</p>
+        <p>The desk compiles with <code>InMemorySaver</code> too, and <code>classify</code> reads earlier messages through
+        Thursday's <code>recall</code>: "can I get my money back for it?" after "Where is order 1047?" paused a
+        refund for 1047.</p>
+        <p>Calling a checkpointed graph with no config raises <code>ValueError: Checkpointer requires one or more of the
+        following 'configurable' keys: thread_id, checkpoint_ns, checkpoint_id</code>. <code>InMemorySaver</code> keeps
+        checkpoints in RAM, so they are lost when the program stops; <code>PostgresSaver</code> is the production
+        example and <code>SqliteSaver</code> a local file for development.<sup class="cite"><a href="#src-18">18</a></sup>
+        An agent takes the same object: "To add short-term memory (thread-level persistence) to an agent, you need to
+        specify a <code>checkpointer</code>".<sup class="cite"><a href="#src-6">6</a></sup></p>
+        <h3>Middleware: hooks around the model and the tools</h3>
+        <p>Middleware is code that <code>create_agent</code> runs at fixed points of its loop. A custom middleware can
+        define these hooks:<sup class="cite"><a href="#src-25">25</a></sup></p>
+        <ul>
+          <li><code>before_agent</code> and <code>after_agent</code>, at the start and end of the agent</li>
+          <li><code>before_model</code>, "Before each model call", and <code>after_model</code>, "After each model
+          response"</li>
+          <li><code>wrap_model_call</code> around the model call, and <code>wrap_tool_call</code>, "Around each tool
+          call"</li>
+        </ul>
+        <p>The built-in middlewares include <code>SummarizationMiddleware</code>, <code>HumanInTheLoopMiddleware</code> and
+        <code>PIIMiddleware</code>.<sup class="cite"><a href="#src-26">26</a></sup> <code>PIIMiddleware</code> is the
+        agent form of Wednesday's <code>mask_contact</code>: it can "Redact sensitive information before sending to the
+        model".<sup class="cite"><a href="#src-15">15</a></sup> In a measured run,
+        <code>PIIMiddleware("email", strategy="redact")</code> stored the message as <code>I am [REDACTED_EMAIL]. Where
+        is order 1042?</code>. The agent below, a reading example over the desk's two tools, takes the other two; the
+        desk's own orders agent has no middleware.</p>
+<pre><code>from langchain.agents.middleware import HumanInTheLoopMiddleware, SummarizationMiddleware
+
+
+def build_agent():
+    """Build an order agent with two tools, a human approval and a summary."""
+    return create_agent(
+        MODEL, tools=[look_up_order, issue_refund],
+        system_prompt=ORDERS_PROMPT,
+        middleware=[
+            HumanInTheLoopMiddleware(interrupt_on={"issue_refund": True, "look_up_order": False}),
+            SummarizationMiddleware(model=MODEL, trigger=("messages", 10), keep=("messages", 4)),
+        ],
+        checkpointer=InMemorySaver())
+
+
+agent = build_agent()
+chat = {"configurable": {"thread_id": "chat-1"}}
+first = agent.invoke({"messages": [{"role": "user", "content": "Where is order 1042?"}]}, chat)
+again = agent.invoke({"messages": [{"role": "user", "content": "And order 1043?"}]}, chat)
+print([m.type for m in first["messages"]])
+print([m.type for m in again["messages"]])</code></pre>
+<pre class="out">['human', 'ai', 'tool', 'ai']
+['human', 'ai', 'tool', 'ai', 'human', 'ai', 'tool', 'ai']</pre>
+        <p>The second call sent only "And order 1043?", yet the result holds both turns, because the checkpointer
+        stored the first four messages under <code>chat-1</code>. <code>HumanInTheLoopMiddleware</code> did nothing here, since <code>look_up_order</code> is
+        set to <code>False</code>; step 7 makes it pause.</p>
+        <h3>SummarizationMiddleware, the built-in summary node</h3>
+        <p>"To summarize message history in an agent, use the built-in SummarizationMiddleware".<sup class="cite"><a href="#src-6">6</a></sup>
+        It does the job of Thursday's hand-written <code>summarise</code> node:</p>
+        <table>
+          <thead><tr><th></th><th>Thursday's summary node</th><th><code>SummarizationMiddleware</code></th></tr></thead>
+          <tbody>
+            <tr><td>Fires</td><td>past six messages</td><td>when <code>trigger</code> is reached, here 10 messages</td></tr>
+            <tr><td>Keeps word for word</td><td>the last two messages</td><td>the <code>keep</code> setting, here 4 messages</td></tr>
+            <tr><td>Stores the summary in</td><td>a <code>summary</code> key, older messages removed with <code>RemoveMessage</code></td><td>one <code>HumanMessage</code> at the start of <code>messages</code></td></tr>
+          </tbody>
+        </table>
+        <p>Both settings take a pair of a unit and a number:<sup class="cite"><a href="#src-26">26</a></sup></p>
+        <ul>
+          <li><code>("messages", n)</code> counts messages</li>
+          <li><code>("tokens", n)</code> counts tokens</li>
+          <li><code>("fraction", x)</code> is a share of the model's context window</li>
+        </ul>
+        <p>"If <code>trigger</code> is not provided, summarization will not trigger
+        automatically".<sup class="cite"><a href="#src-26">26</a></sup> Each firing costs one extra model call, and
+        what it keeps is the summary, not the exact words. Keep the trigger well above <code>keep</code>: a prototype
+        with 6 and 2 summarised on every turn from the third.</p>
+        <h3>Several tool calls in one step, and ainvoke</h3>
+        <p>A model can ask for more than one tool in a single reply, and "When the model calls several tools in one
+        step, all of them execute first", before the model speaks again.<sup class="cite"><a href="#src-9">9</a></sup></p>
+<pre><code>both = agent.invoke({"messages": [{"role": "user", "content": "Where are orders 1042 and 1043?"}]},
+                    {"configurable": {"thread_id": "chat-2"}})
+print([m.type for m in both["messages"]])</code></pre>
+<pre class="out">['human', 'ai', 'tool', 'tool', 'ai']</pre>
+        <p>One AI message carried two <code>look_up_order</code> calls, so two tool messages follow it, then the answer.
+        The agent's tools step is a <code>ToolNode</code>, which "Manages parallel execution, error
+        handling".<sup class="cite"><a href="#src-27">27</a></sup> Under <code>invoke</code> its installed source runs
+        the calls in a thread pool, a few workers that each run one call at the same time; under <code>ainvoke</code>
+        it uses <code>asyncio.gather</code>, which runs several coroutines concurrently.<sup class="cite"><a href="#src-28">28</a></sup></p>
+        <p><code>ainvoke</code> is the asynchronous twin of <code>invoke</code>. Calling it returns a coroutine, an
+        object that does the work only when it is awaited or handed to <code>asyncio.run</code>, which runs it and
+        returns its result.<sup class="cite"><a href="#src-29">29</a></sup></p>
+<pre><code>import asyncio
+
+third = asyncio.run(agent.ainvoke(
+    {"messages": [{"role": "user", "content": "Where is order 1044?"}]}, chat))
+print([m.type for m in third["messages"]])
+print(third["messages"][0].additional_kwargs)</code></pre>
+<pre class="out">['human', 'ai', 'human', 'ai', 'tool', 'ai']
+{'lc_source': 'summarization'}</pre>
+        <p>The async call continued <code>chat-1</code>, and the summary fired. Count it: 8 saved messages plus this
+        turn's question, tool request and tool result make 11 before the second model call, past the trigger of 10.
+        The middleware folded the oldest 7 into one summary message, kept the last 4, and the answer made 6. The first
+        message is now that summary, marked by <code>'lc_source': 'summarization'</code>, so code that reads
+        <code>messages[0]</code> as the customer's first question reads the summary instead.</p>
+        <p>One limit: <code>asyncio.run</code> cannot run inside an event loop that is already running, the part of
+        asyncio that switches between coroutines.<sup class="cite"><a href="#src-29">29</a></sup></p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>The same thread id continues a state; a reducer key keeps growing across calls.</li>
+          <li>Middleware hooks run before and after the agent's model and tool calls.</li>
+          <li>SummarizationMiddleware folds old messages into one summary once the trigger is passed.</li>
+          <li>Several tool calls in one reply all run before the model answers.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>An agent remembers earlier turns through a checkpointer: I pass one to create_agent and send a thread id in
+          the config, and each call on that thread starts from the saved messages. For long threads I add
+          SummarizationMiddleware with a trigger well above keep, the built-in form of a summary node.</p>
+          <p>When the model asks for two tools in one reply, the tool node runs both before the model speaks again, in a
+          thread pool under invoke or with asyncio gather under ainvoke, which returns a coroutine that asyncio run
+          drives.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="6">
+        <div class="tag">Human in the loop</div>
+        <h2>Human in the loop: interrupt, Command(resume=...) and its middleware</h2>
+        <h3>Where a person must approve</h3>
+        <p>Some actions should not happen on a model's word alone, and moving money is the usual example. LangGraph's
+        design guide sends "High urgency, billing, or complex issues" to a person through a review node that calls
+        <code>interrupt()</code>.<sup class="cite"><a href="#src-11">11</a></sup> A wrong label or a wrong tool call
+        then costs a short wait while a person checks it.</p>
+        <p>In the desk's refund flow the pause sits before the money moves: classify the message, look the order up,
+        wait for a person, then refund only on approval. A pause placed after the refund could only report what
+        already happened. While the run waits, the checkpointer keeps three things under the conversation's thread
+        id:</p>
+        <ul>
+          <li>the state so far, here the messages, the clean question and the order id</li>
+          <li>which node is waiting, read back with <code>get_state(config).next</code></li>
+          <li>the value shown to the person, the one passed to <code>interrupt</code></li>
+        </ul>
+        <h3>Pausing and resuming a refund request</h3>
+        <p>"The interrupt function pauses graph execution and returns a value to the caller". It needs a checkpointer
+        and "A thread ID in your config so the runtime knows which state to resume
+        from".<sup class="cite"><a href="#src-30">30</a></sup> Called without <code>version="v2"</code>, as everywhere on
+        this page, <code>invoke</code> returns the pause under <code>result["__interrupt__"]</code>. The desk's
+        <code>refund</code> node and its branch:</p>
+<pre><code>    def refund(state):
+        """Look the order up, then pause until a person approves or rejects the refund."""
+        order = look_up_order.invoke({"order_id": state["order_id"]})
+        decision = interrupt({"refund": order, "question": state["question"]})
+        if decision != "approve":
+            return {"decision": decision}
+        done = issue_refund.invoke({"order_id": state["order_id"]})
+        return {"decision": decision, "draft": f"A person approved your refund. {done}"}
+
+    builder.add_conditional_edges(
+        "refund",
+        lambda state: "completed" if state["decision"] == "approve" else "rejected",
+        ["completed", "rejected"],
+    )</code></pre>
+        <p>Any answer but <code>approve</code> goes to <code>rejected</code> and refunds nothing.</p>
+<pre><code>from langgraph.types import Command
+
+config = {"configurable": {"thread_id": "r1"}}
+ask = {"messages": [{"role": "user", "content": "I want my money back for order 1045."}]}
+result = desk.invoke(ask, config)
+print(result["__interrupt__"][0].value)
+print(desk.get_state(config).next)</code></pre>
+<pre class="out">{'refund': 'Order 1045: {"customer": "Grace", "items": ["Rain jacket"], "total": 89.0, "paid_with": "card", "status": "Delivered", "placed": "2026-11-14", "delivered": "2026-11-20"}', 'question': 'Can I get a refund for my order 1045?'}
+('refund',)</pre>
+        <p><code>result["__interrupt__"]</code> holds a list with one <code>Interrupt</code> whose value is the dict passed to <code>interrupt</code>: the
+        order record and the clean question, whose wording varies. <code>desk.get_state(config).interrupts</code>
+        holds the same pause. The tuple <code>('refund',)</code> says which node is waiting.</p>
+        <p>You resume "by invoking it again with a <code>Command</code> that contains the resume value", and that value
+        becomes what <code>interrupt()</code> returns inside the node.<sup class="cite"><a href="#src-30">30</a></sup></p>
+<pre><code>done = desk.invoke(Command(resume="approve"), config)
+print(done["outcome"])
+print(done["messages"][-1].content)
+print(desk.get_state(config).next)</code></pre>
+<pre class="out">completed
+A person approved your refund. A refund of 89.00 dollars for order 1045 is recorded.
+()</pre>
+        <p>Inside <code>refund</code>, <code>decision</code> became <code>"approve"</code>, so
+        <code>issue_refund</code> wrote one simulated line and the branch chose <code>completed</code>. The empty
+        tuple means nothing is left to run. The resume must use the same thread: a
+        <code>Command</code> on another thread id starts a fresh run, and on a graph with no checkpointer it raises
+        <code>RuntimeError: Cannot use Command(resume=...) without checkpointer</code>.</p>
+        <h3>The paused node runs again from its first line</h3>
+        <p>"The node restarts from the beginning of the node where the interrupt was called when resumed, so any code
+        before the interrupt runs again".<sup class="cite"><a href="#src-30">30</a></sup> The runtime saved the state,
+        not the half-finished function, so the only way to continue is to call the node again and, this time, have
+        <code>interrupt()</code> return the resume value.</p>
+        <p>In a measured run, a node that added one to a counter before calling <code>interrupt()</code> left the
+        counter at 2 after one pause and one resume. A model call or a log write placed above the pause would also
+        happen twice. The desk's <code>refund</code> keeps only a read above it, <code>look_up_order</code>, which
+        runs twice and changes nothing, and calls <code>issue_refund</code> after it. <code>interrupt()</code> should
+        never sit inside a broad <code>try/except</code>, which could catch the pause itself.</p>
+        <h3>The prebuilt pause: HumanInTheLoopMiddleware</h3>
+        <p>The agent from step 6 has the same pause built in. <code>HumanInTheLoopMiddleware</code> will "Pause agent
+        execution for human approval, editing, or rejection of tool calls before they execute", and it "requires a
+        checkpointer to maintain state across interruptions".<sup class="cite"><a href="#src-26">26</a></sup> Its
+        <code>interrupt_on</code> dict names the tools that need approval: <code>issue_refund</code> does, and
+        <code>look_up_order</code> does not.</p>
+<pre><code>hitl = {"configurable": {"thread_id": "refund-1"}}
+refund = agent.invoke({"messages": [{"role": "user", "content": "Please refund order 1043 in full."}]}, hitl)
+print(list(refund))
+request = refund["__interrupt__"][0].value
+print(request["action_requests"][0]["name"], request["action_requests"][0]["args"])
+print(request["review_configs"][0]["allowed_decisions"])
+print(agent.get_state(hitl).next)</code></pre>
+<pre class="out">['messages', '__interrupt__']
+issue_refund {'order_id': '1043'}
+['approve', 'edit', 'reject', 'respond']
+('HumanInTheLoopMiddleware.after_model',)</pre>
+        <p>The model asked for <code>issue_refund</code> with <code>'1043'</code>, and the middleware's
+        <code>after_model</code> hook paused the run before the tool ran. The middleware "builds a HITLRequest with
+        action_requests and review_configs and calls interrupt":<sup class="cite"><a href="#src-31">31</a></sup> each
+        action request is one tool call to review, and its review config lists the decisions a person may send.
+        <code>next</code> names the middleware's own node, where the desk named <code>refund</code>.</p>
+<pre><code>done = agent.invoke(Command(resume={"decisions": [{"type": "approve"}]}), hitl)
+print([m.content for m in done["messages"] if m.type == "tool"][-1])</code></pre>
+<pre class="out">A refund of 54.00 dollars for order 1043 is recorded.</pre>
+        <p>The resume value is a dict with a <code>decisions</code> list, one decision per action request in the same
+        order.<sup class="cite"><a href="#src-31">31</a></sup> After the approval the tool ran, and its result is
+        the last tool message. The four decisions
+        are:<sup class="cite"><a href="#src-31">31</a></sup></p>
+        <table>
+          <thead><tr><th>Decision</th><th>What happens to the tool call</th></tr></thead>
+          <tbody>
+            <tr><td><code>approve</code></td><td>runs as the model wrote it</td></tr>
+            <tr><td><code>edit</code></td><td>runs with arguments the person changed</td></tr>
+            <tr><td><code>reject</code></td><td>never runs; a tool message with the person's reason goes back to the model</td></tr>
+            <tr><td><code>respond</code></td><td>listed by the docs and the middleware; not used on this page</td></tr>
+          </tbody>
+        </table>
+        <p>In a measured reject with the message "Refunds over the phone only.", the thread gained a tool message
+        <code>'User rejected the tool call for `issue_refund` with reason: Refunds over the phone only.'</code> with
+        <code>status='error'</code>, and the model passed that reason on to the customer.</p>
+        <p>The desk pauses with a plain <code>interrupt()</code> node instead, which resumes with
+        <code>Command(resume="approve")</code> rather than a list of decisions and shows as a node in its
+        drawing.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>Put the human approval before the action it guards, such as a refund.</li>
+          <li>interrupt pauses and saves the state; Command(resume=...) on the same thread continues it.</li>
+          <li>The paused node reruns from its first line, so only safe reads go before interrupt.</li>
+          <li>HumanInTheLoopMiddleware pauses chosen tool calls and resumes with a list of decisions.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>In a refund workflow I'd put the approval right before the money moves, after the request is classified
+          and the order looked up. The node calls interrupt with the order details; the checkpointer keeps the state
+          under the thread id, and I resume with Command on the same thread.</p>
+          <p>On resume the whole node runs again from the top, so anything before the interrupt call happens twice. I
+          keep only safe reads there and the refund after it. On a prebuilt agent I'd use HumanInTheLoopMiddleware on
+          the refund tool instead, and resume with an approve, edit, reject or respond decision.</p>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="7">
+        <div class="tag">Agents compared</div>
+        <h2>create_agent against a hand-built graph</h2>
+        <h3>What create_agent builds</h3>
+        <p><code>create_agent</code> takes the model and the tools, then keyword options such as
+        <code>system_prompt</code>, <code>middleware</code> and <code>checkpointer</code>, and middleware hooks run
+        inside "the compiled LangGraph that create_agent returns".<sup class="cite"><a href="#src-20">20</a></sup> That
+        return value is a <code>CompiledStateGraph</code>, as step 3 showed. Drawing the order agent from step 6 shows what is inside.</p>
+<pre><code>print(agent.get_graph().draw_mermaid())</code></pre>
+<pre class="out">---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([&lt;p&gt;__start__&lt;/p&gt;]):::first
+	model(model)
+	tools(tools&lt;hr/&gt;&lt;small&gt;&lt;em&gt;__tools = look_up_order, issue_refund&lt;/em&gt;&lt;/small&gt;)
+	HumanInTheLoopMiddleware\2eafter_model(HumanInTheLoopMiddleware.after_model)
+	SummarizationMiddleware\2ebefore_model(SummarizationMiddleware.before_model)
+	__end__([&lt;p&gt;__end__&lt;/p&gt;]):::last
+	HumanInTheLoopMiddleware\2eafter_model -.-&gt; SummarizationMiddleware\2ebefore_model;
+	HumanInTheLoopMiddleware\2eafter_model -.-&gt; __end__;
+	HumanInTheLoopMiddleware\2eafter_model -.-&gt; tools;
+	SummarizationMiddleware\2ebefore_model --&gt; model;
+	__start__ --&gt; SummarizationMiddleware\2ebefore_model;
+	model --&gt; HumanInTheLoopMiddleware\2eafter_model;
+	tools -.-&gt; SummarizationMiddleware\2ebefore_model;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+</pre>
+        <p>The drawing writes the dot inside a node id as <code>\2e</code>, so
+        <code>SummarizationMiddleware\2ebefore_model</code> is the node <code>SummarizationMiddleware.before_model</code>.
+        Read the edges as one loop:</p>
+        <ul>
+          <li>the run starts at the summary hook, which runs before every model call</li>
+          <li>the model replies, and the approval hook runs after every model reply</li>
+          <li>from there a dotted edge goes to <code>tools</code> when the reply holds tool calls, or to the end when it
+          is a plain answer</li>
+          <li>after the tools run, control goes back to the summary hook and the model</li>
+        </ul>
+        <p>The middleware are nodes inside the graph, and the edge from <code>tools</code> back toward
+        <code>model</code> is the loop that step 2 said a chain cannot have.<sup class="cite"><a href="#src-20">20</a></sup></p>
+        <h3>Prebuilt loop or hand-built graph</h3>
+        <table>
+          <thead><tr><th></th><th><code>create_agent</code></th><th>Hand-built <code>StateGraph</code></th></tr></thead>
+          <tbody>
+            <tr><td>What you write</td><td>the model, the tools and a prompt</td><td>the state, every node and every edge</td></tr>
+            <tr><td>Control flow</td><td>the model and tools loop</td><td>whatever you wire: fixed steps, branches, pauses</td></tr>
+            <tr><td>Memory</td><td><code>checkpointer=</code> argument</td><td><code>compile(checkpointer=...)</code></td></tr>
+            <tr><td>Long threads</td><td><code>SummarizationMiddleware</code></td><td>a summary node with <code>RemoveMessage</code></td></tr>
+            <tr><td>Human approval</td><td><code>HumanInTheLoopMiddleware</code></td><td><code>interrupt()</code> in a node</td></tr>
+            <tr><td>Customising</td><td>middleware</td><td>change the graph</td></tr>
+          </tbody>
+        </table>
+        <p>LangChain's agents page says: "Middleware is the primitive for
+        customization".<sup class="cite"><a href="#src-1">1</a></sup> A rule such as "never refund without approval" is
+        one middleware entry on <code>create_agent</code>, and one <code>interrupt()</code> in the right node of a
+        hand-built graph.</p>
+        <p>The prebuilt agent's shape cannot change. A flow with a fixed classify step, branches, a pause and a capped
+        loop, like the support desk, reads more clearly hand-built, which is the case the overview gives
+        for "explicit control over state and control flow".<sup class="cite"><a href="#src-17">17</a></sup> The desk
+        uses both: a hand-built graph whose <code>orders</code> node calls the <code>create_agent</code> worker.</p>
+        <p>The cost differs too. In measured runs one agent question took two Nova Lite calls of about 430 to 500 input
+        tokens each and under 100 output tokens; the tool descriptions make up most of the
+        input.<sup class="cite"><a href="#src-8">8</a></sup> At the Nova Lite prices on
+        <a href="../week-09/day-5-langchain-bedrock-and-prompts.html">week 9's Bedrock page</a>, US$0.06 per million
+        input tokens and US$0.24 per million output, the upper end works out like this:</p>
+        <ul>
+          <li>input: 2 × 500 = 1,000 tokens × US$0.06 per million = US$0.00006</li>
+          <li>output: 2 × 100 = 200 tokens × US$0.24 per million = US$0.000048</li>
+          <li>total: about US$0.0001 per question, plus one call on an approval resume or a summary</li>
+        </ul>
+        <h3>Older agent code you will meet</h3>
+        <p>Tutorials written before LangChain 1.0 use names that now survive only in
+        <code>langchain-classic</code>.<sup class="cite"><a href="#src-32">32</a></sup><sup class="cite"><a href="#src-33">33</a></sup></p>
+        <div class="callout">
+          <div class="k">Older LangChain agent code you will meet</div>
+          <table>
+            <thead><tr><th>Old form</th><th>Status</th><th>Current form</th></tr></thead>
+            <tbody>
+              <tr><td><code>initialize_agent(tools, llm, agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION)</code></td><td>deprecated since 0.1.0, removal in 2.0.0<sup class="cite"><a href="#src-32">32</a></sup></td><td><code>create_agent(model, tools=[...])</code></td></tr>
+              <tr><td><code>AgentExecutor(agent=agent, tools=tools).invoke({"input": ...})</code></td><td>raises <code>ImportError</code> from <code>langchain.agents</code> on langchain 1.5.2; lives in <code>langchain-classic</code><sup class="cite"><a href="#src-33">33</a></sup></td><td><code>agent.invoke({"messages": [...]})</code></td></tr>
+              <tr><td><code>from langgraph.prebuilt import create_react_agent</code> with <code>prompt=</code></td><td>deprecated in favour of <code>create_agent</code><sup class="cite"><a href="#src-16">16</a></sup>; on langgraph-prebuilt 1.1.3 it still runs and, in a measured run, warns <code>LangGraphDeprecatedSinceV10</code></td><td><code>from langchain.agents import create_agent</code> with <code>system_prompt=</code></td></tr>
+              <tr><td><code>pre_model_hook=</code> on that prebuilt</td><td>replaced<sup class="cite"><a href="#src-14">14</a></sup></td><td>a middleware with a <code>before_model</code> hook</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The migration guide spells out the last two rows: "The import path for the agent prebuilt has changed from
+        <code>langgraph.prebuilt</code> to <code>langchain.agents</code>", <code>prompt</code> became
+        <code>system_prompt</code>, and "Pre-model hooks are now implemented as middleware with the
+        <code>before_model</code> method".<sup class="cite"><a href="#src-14">14</a></sup> <code>create_agent</code> runs the old
+        executor's loop as a LangGraph graph, which brings the checkpointer, the pause and the middleware.</p>
+        <div class="recap"><div class="k">Takeaways</div><ul>
+          <li>create_agent returns a compiled graph: model, tools, a loop, and middleware as nodes.</li>
+          <li>Hand-build a graph when the flow has fixed steps, branches or pauses.</li>
+          <li>AgentExecutor and initialize_agent are legacy; port them to create_agent.</li>
+        </ul></div>
+        <div class="callout interview">
+          <div class="k">Say it in an interview</div>
+          <p>create_agent gives me a tested model and tools loop in one call, with memory through a checkpointer and
+          approvals and summaries through middleware, but always that loop. For fixed steps, a branch and a human
+          pause, like a support desk, I hand-build a StateGraph and call a create_agent worker from one node.</p>
+          <p>AgentExecutor was the old class that ran an agent's loop. In LangChain 1 it only lives in langchain-classic,
+          and initialize_agent is deprecated, so I'd port that code to create_agent from langchain.agents, pass
+          system_prompt instead of prompt, and turn any pre-model hook into middleware.</p>
+        </div>
+      </section>
+
+      <div class="callout mindset">
+        <div class="k">Weekly feedback form</div>
+        <p>Week 10 ends with this page. Before Check yourself, take ten minutes for the
+        <a href="https://forms.cloud.microsoft/pages/responsepage.aspx?id=iuJja_motUeqQJfiMSFRZMU3bOO2vNdAiSFsti9sgKVUQkhYWEhIRzJSWjNOVVM5REFOU0tWT0JXQyQlQCN0PWcu&amp;route=shorturl" target="_blank" rel="noopener">weekly feedback form</a>
+        (it opens in a new tab): what helped this week, what did not, and what you would change.</p>
+      </div>
+
+      <section class="practice" id="practice" hidden>
+        <div class="tag">Practice</div>
+        <h2>Practice</h2>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t1" data-title="Agentic AI" data-q="Four programs answer the customer message &quot;Where is order 1042 and can I still return it?&quot;. Which one is an agent, where the model decides the next step?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t1" value="0"> A single <code>MODEL.invoke([...])</code> call with the message.</label></li>
+            <li><label><input type="radio" name="t1" value="1"> The chain <code>clean | retrieve | answer</code> over the help-centre articles.</label></li>
+            <li><label><input type="radio" name="t1" value="2"> Wednesday's router, where a model label picks one of two chains.</label></li>
+            <li><label><input type="radio" name="t1" value="3"> <code>create_agent(MODEL, tools=[look_up_order])</code>, which may look the order up.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 3, "explain": "An agent is a model calling tools in a loop until the task is done: the model chooses to call &lt;code&gt;look_up_order&lt;/code&gt; with &lt;code&gt;'1042'&lt;/code&gt; and decides when it has enough to answer. The router only picks one of two branches the developer wrote and calls no tool, so it is a workflow, not an agent."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t2" data-title="Limits of chains" data-q="The chatbot team lists four features for the help-centre bot. Which one can a chain built with the pipe not express, so that it needs a graph?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t2" value="0"> Send help-centre questions one way, other messages another.</label></li>
+            <li><label><input type="radio" name="t2" value="1"> A checker sends each draft back, error kept, until it passes.</label></li>
+            <li><label><input type="radio" name="t2" value="2"> Run clean, route, rewrite and answer: four calls, known up front.</label></li>
+            <li><label><input type="radio" name="t2" value="3"> Add a fifth pipe step that masks emails before answering.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "A chain runs forward once, even when it branches, and keeps no state between steps, so looping until a check passes needs an edge back to the writer and a state that holds the earlier attempt and its error, which a graph has. The router only picks one path and runs it once, which a chain already does."}</code></pre>
+        </div>
+        <div class="ix-task" data-id="t3" data-title="Fundamentals" data-q="Write &lt;code&gt;apply_update(state, update, reducers)&lt;/code&gt;, the rule LangGraph follows when a node&#x27;s partial update meets the stored state. &lt;code&gt;state&lt;/code&gt; and &lt;code&gt;update&lt;/code&gt; are dicts, and &lt;code&gt;reducers&lt;/code&gt; maps some keys to a two-argument function such as &lt;code&gt;operator.add&lt;/code&gt;. Return the merged state as a dict: a key in &lt;code&gt;update&lt;/code&gt; that has a reducer becomes &lt;code&gt;reducer(stored, new)&lt;/code&gt;, a key with no reducer takes the update&#x27;s value, and a key the update leaves out keeps its stored value. For example, &lt;code&gt;apply_update({&quot;category&quot;: &quot;refund&quot;, &quot;steps&quot;: [&quot;classify&quot;]}, {&quot;category&quot;: &quot;question&quot;, &quot;steps&quot;: [&quot;answer&quot;]}, {&quot;steps&quot;: operator.add})&lt;/code&gt; returns &lt;code&gt;{&quot;category&quot;: &quot;question&quot;, &quot;steps&quot;: [&quot;classify&quot;, &quot;answer&quot;]}&lt;/code&gt;.">
+<pre class="task-starter"><code>def apply_update(state, update, reducers):
+    ...</code></pre>
+<pre class="task-tests" hidden><code>import operator
+assert apply_update({"category": "refund", "steps": ["classify"]}, {"category": "question", "steps": ["answer"]}, {"steps": operator.add})["steps"] == ["classify", "answer"], "joins a key that has a reducer: the stored list, then the update"
+assert apply_update({"category": "refund", "steps": ["classify"]}, {"category": "question"}, {"steps": operator.add})["category"] == "question", "replaces a key that has no reducer with the update's value"
+assert apply_update({"message": "Where is order 1042?", "category": "", "steps": []}, {"category": "question"}, {"steps": operator.add}) == {"message": "Where is order 1042?", "category": "question", "steps": []}, "keeps every key the update leaves out as it was stored"
+assert apply_update({"category": "refund", "attempts": 2}, {"attempts": 1}, {"attempts": max})["attempts"] == 2, "calls the key's own reducer, whatever function it is"</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t4" data-title="Branching" data-q="The desk has &lt;code&gt;builder.add_conditional_edges(&quot;critic&quot;, after_review, [&quot;completed&quot;, &quot;revise&quot;, &quot;sent_to_person&quot;])&lt;/code&gt;, and by mistake &lt;code&gt;after_review&lt;/code&gt; returns &lt;code&gt;&quot;person&quot;&lt;/code&gt; instead of &lt;code&gt;&quot;sent_to_person&quot;&lt;/code&gt; once the revision cap is reached. What happens?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t4" value="0"> <code>compile()</code> succeeds; only a message whose draft hits the cap fails, with <code>KeyError: 'person'</code>.</label></li>
+            <li><label><input type="radio" name="t4" value="1"> <code>compile()</code> refuses the graph before any message runs.</label></li>
+            <li><label><input type="radio" name="t4" value="2"> <code>compile()</code> succeeds; every message then fails with <code>KeyError: 'person'</code>.</label></li>
+            <li><label><input type="radio" name="t4" value="3"> Nothing fails: the <code>Literal</code> in <code>Request</code> stops the bad name.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 0, "explain": "A routing function that returns a name missing from the list fails at run time, not at &lt;code&gt;compile()&lt;/code&gt;, and only for the messages that take that edge, which is why a test should send one message down each branch. The &lt;code&gt;Literal&lt;/code&gt; keeps the model's label inside four values; it does not check what &lt;code&gt;after_review&lt;/code&gt; returns."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t5" data-title="Memory &amp; async" data-q="A graph compiled with &lt;code&gt;InMemorySaver&lt;/code&gt; handles many support tickets, and a customer can send follow-up messages on the same ticket. Which &lt;code&gt;thread_id&lt;/code&gt; values do you send in the config?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t5" value="0"> <code>"ticket-1"</code> on every call, for every ticket.</label></li>
+            <li><label><input type="radio" name="t5" value="1"> No config, so the checkpointer picks a thread itself.</label></li>
+            <li><label><input type="radio" name="t5" value="2"> A new <code>thread_id</code> per ticket, reused on each of its follow-ups.</label></li>
+            <li><label><input type="radio" name="t5" value="3"> A new <code>thread_id</code> on every call, follow-ups included.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 2, "explain": "The checkpointer saves the state under the thread id, and the next call on that thread starts from it, so one id per ticket keeps each conversation and keeps tickets apart. Reusing one id for a new ticket carries the old ticket's state forward, and a new id on a follow-up starts empty."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t6" data-title="Human in the loop" data-q="The desk&#x27;s &lt;code&gt;refund&lt;/code&gt; node must wait for a person&#x27;s decision, which comes back through &lt;code&gt;Command(resume=...)&lt;/code&gt;, before &lt;code&gt;issue_refund&lt;/code&gt; runs. Which version of the node is safe to pause and resume?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t6" value="0"> Writes a log line, then calls <code>decision = interrupt({...})</code>.</label></li>
+            <li><label><input type="radio" name="t6" value="1"> Calls <code>decision = interrupt({...})</code> inside a broad <code>try/except</code> block.</label></li>
+            <li><label><input type="radio" name="t6" value="2"> Calls <code>issue_refund</code>, then <code>decision = interrupt({...})</code> to report it.</label></li>
+            <li><label><input type="radio" name="t6" value="3"> Calls <code>look_up_order</code>, then <code>decision = interrupt({...})</code>, then <code>issue_refund</code> only on <code>"approve"</code>.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 3, "explain": "On resume the paused node runs again from its first line, so only a safe read such as &lt;code&gt;look_up_order&lt;/code&gt; belongs above &lt;code&gt;interrupt&lt;/code&gt;, and the approval belongs before the money moves. A log line written above the pause is written twice, once before the pause and once on resume."}</code></pre>
+        </div>
+        <div class="ix-task ix-choice" data-kind="choice" data-id="t7" data-title="Agents compared" data-q="An inherited tutorial builds an agent with a system prompt and runs it with &lt;code&gt;AgentExecutor(agent=agent, tools=tools).invoke({&quot;input&quot;: ...})&lt;/code&gt;. The code must run on langchain 1.5.2 in its current form, with no deprecated import and no deprecation warning. Which port do you write?">
+          <ol class="task-options">
+            <li><label><input type="radio" name="t7" value="0"> Keep <code>from langchain.agents import AgentExecutor</code> and the <code>{"input": ...}</code> call.</label></li>
+            <li><label><input type="radio" name="t7" value="1"> <code>create_agent(MODEL, tools=[...], system_prompt=...)</code> from <code>langchain.agents</code>, invoked on <code>{"messages": [...]}</code>.</label></li>
+            <li><label><input type="radio" name="t7" value="2"> <code>initialize_agent(tools, llm, agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION)</code> with the old <code>{"input": ...}</code> call.</label></li>
+            <li><label><input type="radio" name="t7" value="3"> <code>create_react_agent(MODEL, tools=[...], prompt=...)</code> from <code>langgraph.prebuilt</code>, invoked on <code>{"messages": [...]}</code>.</label></li>
+          </ol>
+<pre class="task-answer" hidden><code>{"answer": 1, "explain": "On langchain 1.x the agent is &lt;code&gt;create_agent&lt;/code&gt; from &lt;code&gt;langchain.agents&lt;/code&gt;, which takes &lt;code&gt;system_prompt=&lt;/code&gt; and runs on a list of messages. &lt;code&gt;create_react_agent&lt;/code&gt; still runs but warns &lt;code&gt;LangGraphDeprecatedSinceV10&lt;/code&gt;, because the prebuilt moved to &lt;code&gt;langchain.agents&lt;/code&gt; and &lt;code&gt;prompt&lt;/code&gt; became &lt;code&gt;system_prompt&lt;/code&gt;."}</code></pre>
+        </div>
+      </section>
+
+      <section class="step" data-diagram="0" data-step="8">
+        <div class="tag">Check yourself</div>
+        <h2>Check yourself</h2>
+        <p>Nine questions covering every section. Answer each out loud before you open it.</p>
+        <details class="check"><summary>In a chain and in an agent, who decides the next step, and what does that change about the number of model calls?</summary><p>In a chain the developer fixed the steps in code, so the number of model calls is known before the call. In an agent the model decides which tool to call and when to stop, so the count depends on its choices and is capped only by the recursion limit.</p></details>
+        <details class="check"><summary>Wednesday's router picks a branch with the model. Why can it still not retry an answer until it passes a check?</summary><p>A chain, branches included, runs forward once and keeps no state between steps. Retrying needs an edge back to an earlier step and a state that holds the earlier attempt, which a graph has.</p></details>
+        <details class="check"><summary>What is the relationship between <code>create_agent</code>, LangGraph and middleware?</summary><p><code>create_agent</code> is built on LangGraph and returns a compiled graph with a model node and a tools node. Middleware hooks run as nodes inside that graph, so checkpointers, <code>get_state</code> and <code>draw_mermaid</code> work on the agent as on any graph.</p></details>
+        <details class="check"><summary>A node returns <code>{"steps": "classify"}</code> for a key declared <code>Annotated[list[str], operator.add]</code>. What happens, and what should it return?</summary><p>The reducer computes the stored list plus a string, which fails with <code>TypeError: can only concatenate list (not "str") to list</code>. The node should return <code>{"steps": ["classify"]}</code>, a list with one item.</p></details>
+        <details class="check"><summary>The desk's <code>after_review</code> returns <code>"revize"</code> by mistake, but its targets list is <code>["completed", "revise", "sent_to_person"]</code>. When does the mistake show up?</summary><p>Only at run time, when a draft is rejected and that edge is taken, as a <code>KeyError</code>; <code>compile()</code> does not catch it. Testing one message down each branch finds it.</p></details>
+        <details class="check"><summary>An agent has <code>SummarizationMiddleware(model=MODEL, trigger=("messages", 10), keep=("messages", 4))</code>. After it fires, what is <code>messages[0]</code>, and why keep the trigger well above <code>keep</code>?</summary><p>It is the summary, a human message marked <code>{'lc_source': 'summarization'}</code>, followed by the last four messages word for word. Each firing costs a model call and loses exact wording; with a trigger close to keep, such as 6 and 2, it fires on almost every turn.</p></details>
+        <details class="check"><summary>A node writes a log line and then calls <code>interrupt()</code>. After one pause and one resume, how many log lines are there?</summary><p>Two, because the node runs again from its first line on resume. Put <code>interrupt()</code> first in the node, or make anything before it safe to repeat.</p></details>
+        <details class="check"><summary>An agent with <code>HumanInTheLoopMiddleware</code> pauses on <code>issue_refund</code>. What does <code>get_state(config).next</code> show, and what do you send to let the refund run?</summary><p>It shows <code>('HumanInTheLoopMiddleware.after_model',)</code>, the middleware's node, because the pause comes after the model's reply and before the tool runs. You send <code>Command(resume={"decisions": [{"type": "approve"}]})</code> on the same thread id, one decision per action request.</p></details>
+        <details class="check"><summary>A tutorial builds its agent with <code>initialize_agent</code> and runs it with <code>AgentExecutor</code>. What do you write on LangChain 1.x instead?</summary><p><code>create_agent(model, tools=[...], system_prompt=...)</code> from <code>langchain.agents</code>, invoked with a list of messages. Both old names raise <code>ImportError</code> from <code>langchain.agents</code> and live only in the legacy <code>langchain-classic</code>.</p></details>
+      </section>
+
+      <section class="reading-sources" aria-label="Sources and deeper dive">
+        <h2>Sources &amp; deeper dive</h2>
+        <ul>
+          <li id="src-1"><a href="https://docs.langchain.com/oss/python/langchain/agents" target="_blank" rel="noopener">LangChain: Agents</a> — the agent loop, memory with a checkpointer, and middleware as the way to customise an agent.</li>
+          <li id="src-2"><a href="https://docs.langchain.com/oss/python/langgraph/workflows-agents" target="_blank" rel="noopener">LangGraph: Workflows and agents</a> — workflows against agents, autonomy, and the five workflow patterns.</li>
+          <li id="src-3"><a href="https://www.langchain.com/blog/what-is-an-agent" target="_blank" rel="noopener">LangChain blog: What is an AI agent?</a> — a vendor article on autonomy as a matter of degree (a supplement).</li>
+          <li id="src-4"><a href="https://arxiv.org/abs/2308.11432" target="_blank" rel="noopener">A Survey on Large Language Model based Autonomous Agents (Wang et al.)</a> — memory, planning and action as modules of an agent, tool calls inside action.</li>
+          <li id="src-5"><a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al.)</a> — planning interleaved with tool use.</li>
+          <li id="src-6"><a href="https://docs.langchain.com/oss/python/langchain/short-term-memory" target="_blank" rel="noopener">LangChain: Short-term memory</a> — memory within one thread on an agent, and summarising it with middleware.</li>
+          <li id="src-7"><a href="https://docs.aws.amazon.com/nova/latest/userguide/tools-troubleshooting.html" target="_blank" rel="noopener">Amazon Nova: Tool usage troubleshooting</a> — why greedy decoding helps tool calls.</li>
+          <li id="src-8"><a href="https://docs.aws.amazon.com/nova/latest/userguide/tool-use-invocation.html" target="_blank" rel="noopener">Amazon Nova: Invoking a tool</a> — the <code>tool_use</code> stop reason, thinking blocks and several tool calls per reply.</li>
+          <li id="src-9"><a href="https://docs.langchain.com/oss/python/langchain/tools" target="_blank" rel="noopener">LangChain: Tools</a> — how <code>@tool</code> builds a tool's name, description and schema, and several calls in one step.</li>
+          <li id="src-10"><a href="https://reference.langchain.com/python/langchain-core/runnables/base/RunnableSequence" target="_blank" rel="noopener">LangChain reference: RunnableSequence</a> — what a piped chain is.</li>
+          <li id="src-11"><a href="https://docs.langchain.com/oss/python/langgraph/thinking-in-langgraph" target="_blank" rel="noopener">LangGraph: Thinking in LangGraph</a> — the kinds of error a long-running agent handles, and where human review goes.</li>
+          <li id="src-12"><a href="https://docs.langchain.com/oss/python/langchain/retrieval" target="_blank" rel="noopener">LangChain: Retrieval</a> — 2-step RAG against agentic RAG.</li>
+          <li id="src-13"><a href="https://docs.langchain.com/oss/python/langgraph/graph-api" target="_blank" rel="noopener">LangGraph: Graph API</a> — state, nodes, edges, reducers, compile and conditional edges.</li>
+          <li id="src-14"><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1" target="_blank" rel="noopener">LangChain v1 migration guide</a> — the new import path, the <code>system_prompt</code> rename and hooks as middleware.</li>
+          <li id="src-15"><a href="https://docs.langchain.com/oss/python/releases/langchain-v1" target="_blank" rel="noopener">LangChain v1 release notes</a> — <code>create_agent</code> as the standard agent, built on LangGraph, and its prebuilt middleware.</li>
+          <li id="src-16"><a href="https://docs.langchain.com/oss/python/releases/langgraph-v1" target="_blank" rel="noopener">LangGraph v1 release notes</a> — an unchanged core and the deprecated prebuilt agent.</li>
+          <li id="src-17"><a href="https://docs.langchain.com/oss/python/langgraph/overview" target="_blank" rel="noopener">LangGraph overview</a> — what LangGraph is and when to use it.</li>
+          <li id="src-18"><a href="https://docs.langchain.com/oss/python/langgraph/persistence" target="_blank" rel="noopener">LangGraph: Persistence</a> — checkpointers, thread ids, and in-memory against database savers.</li>
+          <li id="src-19"><a href="https://pypi.org/pypi/langgraph/json" target="_blank" rel="noopener">PyPI: langgraph</a> — the 1.2.25 release and its Python requirement.</li>
+          <li id="src-20"><a href="https://docs.langchain.com/oss/python/langchain/middleware/overview" target="_blank" rel="noopener">LangChain: Middleware overview</a> — middleware as hooks inside the graph <code>create_agent</code> returns.</li>
+          <li id="src-21"><a href="https://docs.langchain.com/oss/python/langgraph/add-memory" target="_blank" rel="noopener">LangGraph: Add memory</a> — trimming on read and a summary key with <code>RemoveMessage</code> in a hand-built graph.</li>
+          <li id="src-22"><a href="https://docs.python.org/3.12/library/typing.html" target="_blank" rel="noopener">Python 3.12: typing</a> — <code>TypedDict</code>, <code>Annotated</code> and <code>Literal</code>.</li>
+          <li id="src-23"><a href="https://docs.python.org/3.12/library/operator.html" target="_blank" rel="noopener">Python 3.12: operator</a> — <code>operator.add</code>, the list reducer.</li>
+          <li id="src-24"><a href="https://reference.langchain.com/python/langgraph/graph/state/StateGraph/add_conditional_edges" target="_blank" rel="noopener">LangGraph reference: StateGraph.add_conditional_edges</a> — the routing function, the path map and the drawing.</li>
+          <li id="src-25"><a href="https://docs.langchain.com/oss/python/langchain/middleware/custom" target="_blank" rel="noopener">LangChain: Custom middleware</a> — the hooks a middleware can define and when each runs.</li>
+          <li id="src-26"><a href="https://docs.langchain.com/oss/python/langchain/middleware/built-in" target="_blank" rel="noopener">LangChain: Built-in middleware</a> — summarisation, human approval and PII redaction, and their settings.</li>
+          <li id="src-27"><a href="https://reference.langchain.com/python/langgraph.prebuilt/tool_node/ToolNode" target="_blank" rel="noopener">LangGraph reference: ToolNode</a> — the node that runs an agent's tool calls.</li>
+          <li id="src-28"><a href="https://docs.python.org/3.12/library/asyncio-task.html" target="_blank" rel="noopener">Python 3.12: Coroutines and Tasks</a> — coroutines and <code>asyncio.gather</code>.</li>
+          <li id="src-29"><a href="https://docs.python.org/3.12/library/asyncio-runner.html" target="_blank" rel="noopener">Python 3.12: asyncio Runners</a> — <code>asyncio.run</code> and where it cannot be called.</li>
+          <li id="src-30"><a href="https://docs.langchain.com/oss/python/langgraph/interrupts" target="_blank" rel="noopener">LangGraph: Interrupts</a> — pausing with <code>interrupt</code>, resuming with <code>Command</code>, and the node that reruns.</li>
+          <li id="src-31"><a href="https://docs.langchain.com/oss/python/langchain/human-in-the-loop" target="_blank" rel="noopener">LangChain: Human-in-the-loop</a> — the middleware's approve, edit, reject and respond decisions.</li>
+          <li id="src-32"><a href="https://reference.langchain.com/python/langchain-classic/agents/initialize/initialize_agent" target="_blank" rel="noopener">LangChain reference: initialize_agent (langchain-classic)</a> — deprecated since 0.1.0, pointing to <code>create_agent</code>.</li>
+          <li id="src-33"><a href="https://reference.langchain.com/python/langchain-classic/agents/agent/AgentExecutor" target="_blank" rel="noopener">LangChain reference: AgentExecutor (langchain-classic)</a> — the old agent executor in the legacy package.</li>
+        </ul>
+      </section>
+
+    </article>
+
+    <aside class="side">
+      <div class="side-diagram">
+        <div class="stage-title">Live diagram</div>
+        <svg id="diagram"></svg>
+        <div class="stage-caption"></div>
+      </div>
+
+      <div class="side-cards">
+        <button class="activity-card accent" type="button" data-modal="quiz-modal">
+          <div class="ac-k">✓ Comprehension check</div>
+          <div class="ac-t">6 quick questions</div>
+          <div class="ac-meta">~5 min · after you have read the page</div>
+        </button>
+      </div>
+
+      <div class="side-nav">
+        <a class="snav-btn" href="../../index.html">◂ Back to Program</a>
+        <button class="snav-btn goals" type="button" data-modal="goals-modal">◎ Daily goals</button>
+        <a class="snav-btn snav-next"></a>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training · Week 10 Day 5</footer>
+
+<!-- quiz modal -->
+<div id="quiz-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <section id="quiz"></section>
+    <div class="modal-next"></div>
+  </div>
+</div>
+
+<!-- daily goals modal -->
+<div id="goals-modal" class="modal-overlay" hidden>
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">✕</button>
+    <h2>Day 5 — goals</h2>
+    <div class="ma-k">By the end of today you can</div>
+    <ul class="goals-list">
+      <li>Tell an LLM call, a chain and an agent apart, and name an agent's four core components with an example of each</li>
+      <li>Explain why fixed chains cannot loop, retry or wait for a person, and how LangGraph grew out of LangChain</li>
+      <li>Read and build a LangGraph graph from a typed state, nodes, edges, a reducer and a conditional edge</li>
+      <li>Give an agent memory with a checkpointer, add summarisation and approval middleware, and explain tool calls run together and <code>ainvoke</code></li>
+      <li>Pause a run for human approval with <code>interrupt</code> or middleware, and choose between <code>create_agent</code> and a hand-built graph</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+window.NEXT = { label: "Week 11, Day 1 — Multi-agent patterns & crewAI →", href: "../week-11/day-1-multi-agent-patterns-and-crewai.html" };
+window.DIAGRAM = {
+  title: "Day 5 · from a fixed chain to a graph that decides",
+  width: 500, height: 520,
+  nodes: [
+    { id:"kinds", step:0, kind:"example", x:14, y:14, w:472, h:50, label:"LLM CALL · CHAIN · AGENT\n  one step · fixed steps · model picks tools in a loop", detail:"In a chain the developer picks the next step; in an agent the model does. The agent asked for look_up_order with {'order_id': '1042'} and the program ran it." },
+    { id:"parts", step:0, x:14, y:76, w:472, h:40, label:"Core components\n  autonomy · planning · memory · tool use", detail:"A tool call is the model returning a tool name and arguments that fit a schema built from the function's type hints and docstring." },
+    { id:"limits", step:1, x:24, y:136, w:200, h:48, label:"Chains fall short\n  no loop · no retry · no wait", detail:"A RunnableSequence runs forward once, even through a router. Looping, retrying and waiting need saved state and an edge back." },
+    { id:"lg", step:2, x:276, y:136, w:200, h:48, label:"LangGraph\n  stateful runtime · middleware", detail:"Chain classes, then LCEL, then LangGraph; create_agent is built on LangGraph, and its middleware hooks run inside that graph." },
+    { id:"graph", step:3, x:24, y:210, w:200, h:56, label:"The graph\n  state · nodes · edges\n  reducer: operator.add", detail:"A node returns only the keys it changes. Without a reducer an update replaces the value; with operator.add, lists are joined." },
+    { id:"branch", step:4, x:276, y:210, w:200, h:56, label:"Conditional edges\n  classify → 4 routes\n  critic ⇄ revise, capped", detail:"A path map turns classify's label into help_centre, orders, refund or sent_to_person. after_review sends a rejected draft to revise at most MAX_REVISIONS times. A name outside the targets fails with KeyError when the edge runs." },
+    { id:"memory", step:5, x:24, y:290, w:200, h:56, label:"Checkpointer + middleware\n  thread_id · summary\n  tools at once · ainvoke", detail:"The same thread continues: ['a', 'b', 'a', 'b']. SummarizationMiddleware folds old messages into one summary; two tool calls in one reply both run." },
+    { id:"hitl", step:6, x:276, y:290, w:200, h:56, label:"Human in the loop\n  interrupt · Command(resume)\n  HumanInTheLoopMiddleware", detail:"The desk's refund node pauses with next ('refund',) and resumes with Command(resume='approve'); the agent pauses before issue_refund and resumes with an approve decision." },
+    { id:"agent", step:7, x:14, y:372, w:472, h:50, label:"create_agent vs hand-built StateGraph\n  model ⇄ tools loop · AgentExecutor is legacy", detail:"create_agent gives the loop with memory and middleware; a flow with fixed steps, a branch and a pause is clearer hand-built." },
+    { id:"check", step:8, x:14, y:450, w:472, h:40, label:"CHECK YOURSELF\n  answer out loud, then open" }
+  ],
+  edges: [
+    { id:"e1", step:1, from:"parts", to:"limits", label:"fixed steps" },
+    { id:"e2", step:2, from:"limits", to:"lg", label:"state + edges back" },
+    { id:"e3", step:3, from:"lg", to:"graph", label:"StateGraph" },
+    { id:"e4", step:4, from:"graph", to:"branch", label:"route(state)" },
+    { id:"e5", step:5, from:"graph", to:"memory", label:"checkpointer" },
+    { id:"e6", step:6, from:"branch", to:"hitl", label:"refund" },
+    { id:"e7", step:6, from:"memory", to:"hitl", label:"saved state" },
+    { id:"e8", step:7, from:"memory", to:"agent", dir:"-" },
+    { id:"e9", step:7, from:"hitl", to:"agent", dir:"-" },
+    { id:"e10", step:8, from:"agent", to:"check", dir:"-" }
+  ],
+  captions: [
+    "An LLM call is one step, a chain runs fixed steps, and an agent lets the model call tools in a loop. <span style='opacity:.7'>(tap nodes for detail)</span>",
+    "A chain runs forward once; looping, retrying and waiting for a person need saved state and an edge back.",
+    "LangGraph is the stateful runtime that grew out of LangChain; create_agent and its middleware run on it.",
+    "A graph is a typed state, nodes that return partial updates, edges, and reducers that join updates.",
+    "A conditional edge reads the state and names the next node; an edge back with a counter makes a capped loop.",
+    "A checkpointer keeps a thread's state, middleware summarises long threads, and several tool calls run together.",
+    "interrupt or HumanInTheLoopMiddleware pauses before the refund, and Command(resume=...) on the same thread continues it.",
+    "create_agent is a prebuilt model and tools loop; hand-build the graph when the flow needs its own shape.",
+    "You can now explain agents, chains and LangGraph's state, edges, memory, middleware and human pauses without looking."
+  ]
+};
+window.QUIZ = {
+  id: "w10-d4",
+  title: "Check your understanding",
+  questions: [
+    { type: "scq", stem: "What should a node in a LangGraph graph return?",
+      options: ["The whole state with its changes applied", "A dict holding only the keys it changes", "The name of the next node", "A message for the model"], answer: 1,
+      explain: "Nodes return partial updates. LangGraph joins each key to the stored state, through the key's reducer when it has one." },
+    { type: "tf", stem: "Sending Command(resume=...) with a different thread_id continues the paused run.", answer: false,
+      explain: "The pause is saved under its own thread id. A Command on another thread starts a fresh run instead of resuming the paused one." },
+    { type: "mcq", stem: "Which of these need a checkpointer? Select all that apply.",
+      options: ["Pausing with interrupt and later resuming with Command(resume=...)", "An agent remembering the first question when the second arrives on the same thread_id", "A single invoke of a graph with no pause and no memory", "HumanInTheLoopMiddleware on create_agent"], answer: [0, 1, 3],
+      explain: "Resuming, memory across calls and the human-in-the-loop middleware all rely on saved checkpoints. A one-off run with no pause needs none." },
+    { type: "match", stem: "Match each name to what it does.",
+      pairs: [
+        { l: "reducer", r: "joins a node's update to the value already stored" },
+        { l: "conditional edge", r: "runs a function on the state to name the next node" },
+        { l: "SummarizationMiddleware", r: "folds older messages into one summary once a trigger is passed" },
+        { l: "HumanInTheLoopMiddleware", r: "pauses before chosen tool calls until a person decides" }
+      ],
+      explain: "Reducer: operator.add joins lists. Conditional edge: add_conditional_edges with a routing function. SummarizationMiddleware: trigger and keep. HumanInTheLoopMiddleware: interrupt_on, resumed with a decisions list." },
+    { type: "scq", stem: "An order agent's message types are ['human', 'ai', 'tool', 'ai']. Which message holds the model's request to call look_up_order?",
+      options: ["The human message", "The first ai message", "The tool message", "The last ai message"], answer: 1,
+      explain: "The first ai message carries the tool call and no text. The tool message holds the function's result, and the last ai message is the answer." },
+    { type: "open", stem: "In two or three sentences: where would you put a human approval in a refund flow, and what must the program keep while it waits?",
+      hint: "Before what action? What does the checkpointer hold?",
+      model: "Right before the money moves, after the request is classified and the order looked up, in a node that calls interrupt with the order details and refunds only after it, or with HumanInTheLoopMiddleware on the refund tool. While it waits, the checkpointer keeps the state so far and which node is waiting under the conversation's thread id, and the run continues when Command(resume=...) arrives on that thread." }
+  ]
+};
+</script>
+
+<script src="../../assets/js/diagram.js?v=20261214"></script>
+<script src="../../assets/js/scrolly.js?v=20261214"></script>
+<script src="../../assets/js/modals.js?v=20261214"></script>
+<script src="../../assets/js/quiz.js?v=20261214"></script>
+<script src="../../assets/js/widgets.js?v=20261214"></script>
+<script src="../../assets/js/glossary.js?v=20261214"></script>
+</body>
+</html>

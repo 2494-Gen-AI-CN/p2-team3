@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 0: Data Warehouse and Analytics for a Client | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../assets/css/style.css?v=20261214">
+<script src="../assets/js/theme.js?v=20261214"></script>
+<style>
+  .pj-main { padding-top: 0; }
+  .pj-page { max-width: 980px; margin: 0 auto; padding-top: 30px; padding-bottom: 50px; }
+  .pj-page .lede { max-width: none; margin: 0 0 10px; }
+  .pj-page .lede h1 { font-size: 40px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -.5px; }
+  .pj-page .lede .meta { display: flex; gap: 14px 18px; flex-wrap: wrap; align-items: center; color: var(--ink-soft); font-size: 15px; }
+  .pj-page .lede .meta b { color: var(--ink); }
+  .pj-page .lede p { font-size: 18px; line-height: 1.6; color: var(--ink-soft); margin: 14px 0 0; }
+  .pj-page .step { opacity: 1; min-height: 0; justify-content: flex-start; padding: 30px 0 10px; border-left: 0; margin-left: 0; padding-left: 0; }
+  .pj-page [id] { scroll-margin-top: 72px; }
+  .pj-page .step h2 { font-size: 28px; line-height: 1.15; margin: 6px 0 12px; }
+  .pj-page .step h3 { font-size: 19px; line-height: 1.3; margin: 22px 0 6px; }
+  .pj-page .step ul, .pj-page .step ol { margin: 0 0 14px; padding-left: 22px; font-size: 16px; line-height: 1.55; }
+  .pj-page .step li { margin: 0 0 5px; }
+  .pj-page .step p { font-size: 16px; line-height: 1.6; color: var(--ink-soft); margin: 0 0 12px; }
+  .pj-page .step code, .pj-facts code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .pj-page .step pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
+  .pj-page .step pre code { background: none; padding: 0; }
+  .pj-page .step table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; margin: 0 0 18px; }
+  .pj-page .step th, .pj-page .step td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .pj-page .step thead th { background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .pj-facts th { width: 150px; background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .pj-status { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  .pj-status.open, .pj-status.published { color: var(--good-ink); border-color: var(--good-line); background: var(--good-soft); }
+  .pj-status.draft { color: var(--warn-ink); border-color: var(--warn-line); background: var(--warn-soft); }
+  .pj-status.closed { color: var(--dim); }
+  .pj-draft { border-left: 3px solid var(--warn-line); padding-left: 12px; }
+  .pj-facts .pj-checkpoints { margin: 0; padding-left: 18px; }
+  .pj-checkpoints li { font-weight: 600; color: var(--ink); }
+  .pj-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 24px 0 0; }
+  .pj-card, .pj-slot { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pj-card h2, .pj-slot h2 { font-size: 22px; line-height: 1.2; margin: 0; }
+  .pj-card .pj-when { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .pj-card .pj-status { align-self: flex-start; }
+  .pj-card .fr-btn { margin-top: auto; align-self: flex-start; }
+  .pj-card.pj-closed { opacity: .7; }
+  .pj-slot { opacity: .75; }
+  .pj-slot .ritual { align-self: flex-start; }
+  .pj-intro p, .pj-empty { font-size: 17px; line-height: 1.65; color: var(--ink-soft); margin: 0 0 12px; }
+  @media (max-width: 700px) { .pj-page .lede h1 { font-size: 30px; } .pj-facts th { width: auto; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../exit-criteria/index.html">Exit criteria</a>
+    <a class="topnav" href="../interview/index.html">Interview practice</a>
+    <a class="topnav" href="index.html">Projects</a>
+  </nav>
+  <div class="topbar-right"></div>
+</div>
+
+<main class="lesson2 pj-main" id="reading-main">
+  <article class="reading-col pj-page">
+    <div class="lede">
+      <h1>Project 0: Data Warehouse and Analytics for a Client</h1>
+      <div class="meta"><span><b>Project 0</b></span><span>Weeks 1–5</span><span class="pj-status published">Published</span></div>
+      <div class="pj-intro">
+<p>Working in the same pair and with the same dataset as the data analysis mini-sprint, rebuild that dataset the way a data team would for a client: load it into a cloud warehouse, model it, and answer the client's questions from there. Two weeks, from Monday 2 November to the showcase on Friday 13 November 2026.</p>
+      </div>
+    </div>
+
+    <section class="step" id="at-a-glance">
+      <h2>At a glance</h2>
+      <table class="pj-facts">
+        <tbody>
+          <tr><th scope="row">Project</th><td>Project 0 (P0)</td></tr>
+          <tr><th scope="row">Weeks</th><td>Weeks 1–5</td></tr>
+          <tr><th scope="row">Checkpoints</th><td><ul class="pj-checkpoints">
+            <li>Week 5 · Day 5 — Fri Nov 13, 2026 — Showcase</li>
+          </ul></td></tr>
+          <tr><th scope="row">Hand-in</th><td><code>projects/P0/</code> in your learner repository</td></tr>
+          <tr><th scope="row">Status</th><td>Published</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="dataset">
+      <h2>Dataset</h2>
+<ul>
+<li>The dataset your pair analysed in the mini-sprint: 100,000 rows or more, real, non-sensitive.</li>
+<li>The client is yours to invent, with something they want to learn from the data. An anime viewership dataset can become a streaming publisher planning next season against a revenue target; a New York bike-share dataset can become the City of Toronto improving its own programme.</li>
+<li>The client does not need to be real. The questions do need to be ones your data can answer.</li>
+</ul>
+    </section>
+
+    <section class="step" id="build">
+      <h2>Build</h2>
+<p>Ingest.</p>
+<ul>
+<li>A Python job, driven by a configuration file (YAML, JSON or <code>.env</code>) that names the raw files, their format (CSV or JSON) and the BigQuery project and dataset. Adding a source file is a configuration change, not a code change.</li>
+<li>The job validates and cleans every record with pandas: expected columns and types, the cleansing rules you list in the README, duplicates removed. A row that fails goes to a rejects table with the reason; the job carries on with the rest.</li>
+<li>Every run writes a load log: when it ran, rows read, rows loaded, rows rejected. Running the job twice adds nothing.</li>
+</ul>
+<p>Warehouse.</p>
+<ul>
+<li>The raw files go straight into staging tables in your free BigQuery sandbox (a Google account is enough, no credit card). No MySQL or PostgreSQL stage in between.</li>
+<li>From staging, build a star schema: one fact table at a grain you state, three or more dimension tables, drawn as a diagram saved as an image.</li>
+<li>One dimension is a slowly changing dimension of type 2: effective-from, effective-to and a current-row flag. If nothing in your data changes over time, introduce a change yourselves and say in the README what changed.</li>
+</ul>
+<p>Analyse and tell.</p>
+<ul>
+<li>Five or more BigQuery SQL files, each joining the fact table to its dimensions and answering one of the client's questions. One of them uses the history the type 2 dimension keeps. Each file opens with a comment: the question, and what the answer means for the client.</li>
+<li>Two engineered features the raw data does not have (a rate, a bucket, a flag, a rolling figure) and one correlation, stated in the client's terms with a line on why it may not be a cause.</li>
+<li>Three or more Matplotlib charts drawn from BigQuery results, titled for the client: what the chart tells them, not the column names.</li>
+<li>A slide deck that opens with the client and what they asked, answers the questions one by one with the charts, and closes with what you recommend.</li>
+</ul>
+    </section>
+
+    <section class="step" id="rules">
+      <h2>Rules</h2>
+<ul>
+<li>The README opens with the business case: who the client is, what they want to know, and three to five questions, in one or two paragraphs a non-technical manager can read. Everything else serves those questions.</li>
+<li>BigQuery credentials come from an environment variable or a file outside the repository, never from a committed file. The README says how to supply them.</li>
+<li>The transform and cleansing functions have pytest tests. No test connects to BigQuery.</li>
+<li>The README lets someone else run all of it from a fresh clone: install, credentials, the job, the tests, the queries.</li>
+</ul>
+    </section>
+
+    <section class="step" id="presentation">
+      <h2>Presentation</h2>
+<ul>
+<li>When: Friday 13 November 2026, in class.</li>
+<li>Length: 15 minutes per pair.</li>
+<li>Audience: technical and non-technical managers who care about what the data says, not how it was stored.</li>
+<li>Format: your slide deck, with the queries run live in BigQuery, not screenshots.</li>
+<li>Both partners speak.</li>
+</ul>
+    </section>
+
+    <section class="step" id="hand-in">
+      <h2>Hand-in</h2>
+<p>Push to <code>projects/P0/</code> in one partner's learner repository before the showcase: the README, the configuration file with placeholders for anything private, the ingestion code and its tests, the <code>.sql</code> files, the schema diagram, the charts, the slide deck, a sample load log and a sample of the rejects, and a link to the dataset (not the data file itself when it is large). The README names the other partner's repository.</p>
+    </section>
+
+    <section class="step" id="what-we-look-for">
+      <h2>What we look for</h2>
+<ul>
+<li>The story lands: a non-technical listener leaves knowing what the data says and what you recommend.</li>
+<li>The warehouse is real: from a fresh clone, following the README, the job runs, the rows land in BigQuery and the queries answer.</li>
+<li>The analysis matters: the features, the correlation and the charts each tell the client something they can act on.</li>
+</ul>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training</footer>
+</body>
+</html>

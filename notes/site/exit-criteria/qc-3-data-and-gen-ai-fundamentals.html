@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data fundamentals &amp; Gen AI fundamentals exit criteria | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../assets/css/style.css?v=20261214">
+<script src="../assets/js/theme.js?v=20261214"></script>
+<style>
+  .ec-main { padding-top: 0; }
+  .ec-page { max-width: 980px; margin: 0 auto; padding-top: 30px; padding-bottom: 50px; }
+  .ec-page .lede { max-width: none; margin: 0 0 10px; }
+  .ec-page .lede h1 { font-size: 40px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -.5px; }
+  .ec-page .lede .meta { display: flex; gap: 14px 18px; flex-wrap: wrap; align-items: center; color: var(--ink-soft); font-size: 15px; }
+  .ec-page .lede .meta b { color: var(--ink); }
+  .ec-page .lede p { font-size: 18px; line-height: 1.6; color: var(--ink-soft); margin: 14px 0 0; }
+  .ec-page .step { opacity: 1; min-height: 0; justify-content: flex-start; padding: 30px 0 10px; border-left: 0; margin-left: 0; padding-left: 0; }
+  .ec-page [id] { scroll-margin-top: 72px; }
+  .ec-page .step h2 { font-size: 28px; line-height: 1.15; margin: 6px 0 12px; }
+  .ec-page .step h3 { font-size: 19px; line-height: 1.3; margin: 22px 0 6px; scroll-margin-top: 80px; }
+  .ec-page .step h3 a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--accent-line); }
+  .ec-page .step h3 a:hover { color: var(--accent); }
+  .ec-page .step ul { margin: 0 0 14px; padding-left: 22px; font-size: 16px; line-height: 1.55; }
+  .ec-page .step li { margin: 0 0 5px; }
+  .ec-page .step p { font-size: 16px; line-height: 1.6; color: var(--ink-soft); margin: 0 0 12px; }
+  .ec-page .step code, .ec-page .step li a { font-family: var(--mono); font-size: .9em; }
+  .ec-page .step li a { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; text-decoration: none; color: var(--accent-ink); }
+  .ec-page .step li a:hover { text-decoration: underline; }
+  .ec-legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 16px 0 0; font-size: 14px; color: var(--ink-soft); }
+  .ec-tier { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  .ec-tier.req { color: var(--good-ink); border-color: var(--good-line); background: var(--good-soft); }
+  .ec-tier.pref { color: var(--info); border-color: var(--info-line); background: var(--info-soft); }
+  .ec-tier.str { color: var(--warn-ink); border-color: var(--warn-line); background: var(--warn-soft); }
+  .ec-table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; margin: 0 0 18px; }
+  .ec-table th, .ec-table td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .ec-table th { background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .ec-table td:first-child { text-align: center; width: 44px; }
+  .ec-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .ec-table tr { scroll-margin-top: 80px; }
+  .ec-table tr:target td { background: var(--accent-soft); }
+  .ec-table tr.ec-done td { color: var(--dim); }
+  .ec-table tr.ec-done td:nth-child(4) { text-decoration: line-through; }
+  .ec-table td code { font-family: var(--mono); font-size: .85em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  .ec-table td a { color: var(--accent); white-space: nowrap; }
+  .ec-soon { color: var(--dim); white-space: nowrap; }
+  .ec-page .ritual { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: var(--surface); color: var(--ink-soft); }
+  .ec-page button.ritual:hover { color: var(--accent); border-color: var(--accent); }
+  .ec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 24px 0 0; }
+  .ec-card { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ec-card h2 { font-size: 22px; line-height: 1.2; margin: 0; }
+  .ec-card .ec-counts { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .ec-card .fr-btn { margin-top: auto; align-self: flex-start; }
+  .ec-card .ritual { align-self: flex-start; margin-top: auto; }
+  .ec-intro p { font-size: 17px; line-height: 1.65; color: var(--ink-soft); margin: 0 0 12px; }
+  @media (max-width: 700px) { .ec-page .lede h1 { font-size: 30px; } .ec-table { font-size: 14px; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="index.html">Exit criteria</a>
+    <a class="topnav" href="../interview/index.html">Interview practice</a>
+    <a class="topnav" href="../projects/index.html">Projects</a>
+  </nav>
+  <div class="topbar-right"></div>
+</div>
+
+<main class="lesson2 ec-main" id="reading-main">
+  <article class="reading-col ec-page">
+    <div class="lede">
+      <h1>Data fundamentals &amp; Gen AI fundamentals exit criteria</h1>
+      <div class="meta">
+        <span>Group <b>qc3</b></span>
+        <span>Weeks 4–5</span>
+        <span><b>73</b> criteria</span>
+        <span id="ec-count">0 of 73 ticked</span>
+        <button type="button" id="ec-reset" class="ritual">Clear my ticks</button>
+      </div>
+      <p>Tick a row once you can do or explain it without notes. Ticks are saved in this browser only. Each row links to
+      the day whose notes teach it; a day that is not open yet is named but not linked.</p>
+      <div class="ec-legend">
+        <span class="ec-tier req">Required</span> <span>expected of everyone</span>
+        <span class="ec-tier pref">Preferred</span> <span>expected of a strong learner</span>
+        <span class="ec-tier str">Stretch</span> <span>beyond the course</span>
+      </div>
+    </div>
+
+    <section class="step" id="by-day">
+      <div class="tag">By day</div>
+      <h2>Where each criterion is taught</h2>
+      <h3 id="w04d1"><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">Week 4 · Day 1 — Cloud computing concepts</a></h3>
+      <ul>
+        <li><a href="#qc3.cloud-computing.R01">qc3.cloud-computing.R01</a> <span class="ec-tier req">Required</span> Can define cloud computing and describe its essential characteristics (on-demand self-service, broad network access, resource pooling, rapid elasticity, measured service).</li>
+        <li><a href="#qc3.cloud-computing.R02">qc3.cloud-computing.R02</a> <span class="ec-tier req">Required</span> Explain the benefits of using &quot;the cloud&quot; in terms of each cloud service model (IaaS, PaaS, SaaS)</li>
+        <li><a href="#qc3.cloud-computing.R03">qc3.cloud-computing.R03</a> <span class="ec-tier req">Required</span> Can describe the public, private, hybrid and multi-cloud deployment models and name a situation that suits each.</li>
+        <li><a href="#qc3.cloud-computing.R04">qc3.cloud-computing.R04</a> <span class="ec-tier req">Required</span> Can describe the main challenges of adopting cloud computing (cost control, security and compliance, vendor lock-in, latency, skills) and how an organisation plans for them.</li>
+        <li><a href="#qc3.cloud-computing.R05">qc3.cloud-computing.R05</a> <span class="ec-tier req">Required</span> Can explain how cloud services are priced (pay-as-you-go, reserved and committed use, free tiers, charges for compute, storage, queries and data egress) and estimate the cost of a small workload.</li>
+        <li><a href="#qc3.cloud-computing.R06">qc3.cloud-computing.R06</a> <span class="ec-tier req">Required</span> Know the difference between a Region and Availability Zone</li>
+        <li><a href="#qc3.cloud-computing.R07">qc3.cloud-computing.R07</a> <span class="ec-tier req">Required</span> Can list and explain common GCP services</li>
+        <li><a href="#qc3.cloud-computing.P01">qc3.cloud-computing.P01</a> <span class="ec-tier pref">Preferred</span> Can name the main data services of AWS, Azure and GCP (object storage, relational and NoSQL databases, data warehouse, data pipeline) and match a service on one provider to its equivalent on the other two.</li>
+      </ul>
+      <h3 id="w04d2"><a href="../weeks/week-04/day-2-big-data-fundamentals.html">Week 4 · Day 2 — Big data fundamentals</a></h3>
+      <ul>
+        <li><a href="#qc3.big-data.R01">qc3.big-data.R01</a> <span class="ec-tier req">Required</span> Can explain the 5 V&#x27;s of Big Data and describe how they influence data warehouse design.</li>
+        <li><a href="#qc3.big-data.R02">qc3.big-data.R02</a> <span class="ec-tier req">Required</span> Can describe the components of a big data system (ingestion, storage, processing, analysis, visualisation) and the role of each.</li>
+        <li><a href="#qc3.big-data.R03">qc3.big-data.R03</a> <span class="ec-tier req">Required</span> Can describe a typical big data architecture, including batch and streaming paths, and explain why distributed storage and processing are needed.</li>
+        <li><a href="#qc3.big-data.R04">qc3.big-data.R04</a> <span class="ec-tier req">Required</span> Can explain the benefits of big data for an organisation (better decisions, new products, operational efficiency) with an example of each.</li>
+        <li><a href="#qc3.big-data.R05">qc3.big-data.R05</a> <span class="ec-tier req">Required</span> Can describe the challenges of big data (data quality, integration of sources, storage and processing cost, privacy and governance, skills).</li>
+        <li><a href="#qc3.big-data.R06">qc3.big-data.R06</a> <span class="ec-tier req">Required</span> Can describe the stages of the data lifecycle (generation, collection, storage, processing, analysis, sharing, archival, deletion) and what happens to data at each stage.</li>
+        <li><a href="#qc3.big-data.R07">qc3.big-data.R07</a> <span class="ec-tier req">Required</span> Can distinguish structured, semi-structured and unstructured data, give examples of each, and explain how each type is stored and queried.</li>
+        <li><a href="#qc3.big-data.R08">qc3.big-data.R08</a> <span class="ec-tier req">Required</span> Can compare common data file formats (CSV, JSON, XML, Parquet, Avro, ORC) by structure, schema handling, compression and typical use, and choose a format for a given workload.</li>
+      </ul>
+      <h3 id="w04d3"><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">Week 4 · Day 3 — Data warehousing &amp; BigQuery</a></h3>
+      <ul>
+        <li><a href="#qc3.data-warehousing.R01">qc3.data-warehousing.R01</a> <span class="ec-tier req">Required</span> Can explain the differences between OLTP and OLAP, including their respective use cases.</li>
+        <li><a href="#qc3.data-warehousing.R02">qc3.data-warehousing.R02</a> <span class="ec-tier req">Required</span> Can distinguish between Data Warehouses and Data Lakes, and describe the key differences in their architecture and use cases.</li>
+        <li><a href="#qc3.data-warehousing.R03">qc3.data-warehousing.R03</a> <span class="ec-tier req">Required</span> Can describe common components of data warehouse architecture and how they interact.</li>
+        <li><a href="#qc3.data-warehousing.R04">qc3.data-warehousing.R04</a> <span class="ec-tier req">Required</span> Can define a data mart, explain how it relates to a data warehouse, and describe when a dependent or independent data mart is appropriate.</li>
+        <li><a href="#qc3.data-warehousing.R05">qc3.data-warehousing.R05</a> <span class="ec-tier req">Required</span> Can describe common data quality problems (missing values, duplicates, inconsistent formats, invalid values) and the cleansing steps that fix them before data is loaded into a warehouse.</li>
+        <li><a href="#qc3.data-warehousing.P03">qc3.data-warehousing.P03</a> <span class="ec-tier pref">Preferred</span> Understands different data storage and data warehouse vendors, and can compare cloud-based versus on-premises data warehouse solutions in terms of scalability, cost, and maintenance.</li>
+        <li><a href="#qc3.data-warehousing.P07">qc3.data-warehousing.P07</a> <span class="ec-tier pref">Preferred</span> Can explain what denormalization is, why analytical stores denormalize where transactional databases normalize, and the trade-off in storage, query speed and update cost.</li>
+        <li><a href="#qc3.bigquery.R01">qc3.bigquery.R01</a> <span class="ec-tier req">Required</span> Understands BigQuery architecture, including the separation of storage and compute, slot usage, and how queries are executed.</li>
+        <li><a href="#qc3.bigquery.R02">qc3.bigquery.R02</a> <span class="ec-tier req">Required</span> Can create a dataset in a cloud data warehouse, explain how datasets group tables, and set its location and default table expiration.</li>
+        <li><a href="#qc3.bigquery.R03">qc3.bigquery.R03</a> <span class="ec-tier req">Required</span> Can create tables, managing schema, and understanding table structures within BigQuery, and set IAM roles and permissions for datasets and tables.</li>
+        <li><a href="#qc3.bigquery.R04">qc3.bigquery.R04</a> <span class="ec-tier req">Required</span> Can create, modify, and manage table schemas, including adding columns, updating data types, and setting table expiration.</li>
+        <li><a href="#qc3.bigquery.R05">qc3.bigquery.R05</a> <span class="ec-tier req">Required</span> Can load data into BigQuery using multiple methods (UI, CLI, and load jobs), including using custom schemas.</li>
+        <li><a href="#qc3.bigquery.R07">qc3.bigquery.R07</a> <span class="ec-tier req">Required</span> Able to write and execute basic SQL queries in BigQuery to retrieve and analyze data.</li>
+        <li><a href="#qc3.bigquery.R09">qc3.bigquery.R09</a> <span class="ec-tier req">Required</span> Use BigQuery UI and the bq command-line tool effectively.</li>
+        <li><a href="#qc3.bigquery.S01">qc3.bigquery.S01</a> <span class="ec-tier str">Stretch</span> Implements advanced data transformations, including window functions and recursive queries.</li>
+      </ul>
+      <h3 id="w04d4"><a href="../weeks/week-04/day-4-dimensional-modeling.html">Week 4 · Day 4 — Dimensional modeling</a></h3>
+      <ul>
+        <li><a href="#qc3.data-warehousing.R06">qc3.data-warehousing.R06</a> <span class="ec-tier req">Required</span> Can define what a data model is and explain its role in organizing, storing, and retrieving data in a data warehouse.</li>
+        <li><a href="#qc3.data-warehousing.R07">qc3.data-warehousing.R07</a> <span class="ec-tier req">Required</span> Can explain what data modeling is for and how a model moves from business requirements to tables.</li>
+        <li><a href="#qc3.data-warehousing.R08">qc3.data-warehousing.R08</a> <span class="ec-tier req">Required</span> Can explain dimensional modeling concepts, including fact tables, dimension tables, and measures, to create basic data models.</li>
+        <li><a href="#qc3.data-warehousing.R09">qc3.data-warehousing.R09</a> <span class="ec-tier req">Required</span> Can explain the purpose and benefits of dimensional modeling in data warehouse design, and differentiate it from entity-relationship modeling.</li>
+        <li><a href="#qc3.data-warehousing.R10">qc3.data-warehousing.R10</a> <span class="ec-tier req">Required</span> Can compare different schema designs and identify suitable use cases for each.</li>
+        <li><a href="#qc3.data-warehousing.R11">qc3.data-warehousing.R11</a> <span class="ec-tier req">Required</span> Can describe a star schema (a fact table surrounded by dimension tables), identify the grain of the fact table, and design one for a given business process.</li>
+        <li><a href="#qc3.data-warehousing.R12">qc3.data-warehousing.R12</a> <span class="ec-tier req">Required</span> Can describe a snowflake schema, explain how it differs from a star schema, and state when the extra normalization is worth its join cost.</li>
+        <li><a href="#qc3.data-warehousing.P01">qc3.data-warehousing.P01</a> <span class="ec-tier pref">Preferred</span> Can explain and apply key best practices in data warehouse design, including schema design, data quality, and performance optimization.</li>
+        <li><a href="#qc3.data-warehousing.P02">qc3.data-warehousing.P02</a> <span class="ec-tier pref">Preferred</span> Define and distinguish between conceptual, logical, and physical data models.</li>
+        <li><a href="#qc3.data-warehousing.P04">qc3.data-warehousing.P04</a> <span class="ec-tier pref">Preferred</span> Can explain how to choose the appropriate Slowly Changing Dimension (SCD) type based on how the data changes and business reporting needs.</li>
+        <li><a href="#qc3.data-warehousing.S02">qc3.data-warehousing.S02</a> <span class="ec-tier str">Stretch</span> Can elaborate on all types (0-6) of slowly changing dimensions</li>
+        <li><a href="#qc3.data-warehousing.S03">qc3.data-warehousing.S03</a> <span class="ec-tier str">Stretch</span> Can apply dimensional modeling concepts to create basic data models, including designing fact tables, dimension tables, and measures.</li>
+        <li><a href="#qc3.bigquery.R08">qc3.bigquery.R08</a> <span class="ec-tier req">Required</span> Performs basic data transformations within BigQuery, such as aggregations, joins, and filtering.</li>
+        <li><a href="#qc3.bigquery.R10">qc3.bigquery.R10</a> <span class="ec-tier req">Required</span> Understands common table partitioning strategies and can explain how partitioning affects cost and performance.</li>
+        <li><a href="#qc3.bigquery.P01">qc3.bigquery.P01</a> <span class="ec-tier pref">Preferred</span> Uses partitioning and clustering to optimize data storage and retrieval and optimize complex queries using query caching</li>
+      </ul>
+      <h3 id="w04d5"><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">Week 4 · Day 5 — ETL &amp; ELT pipelines</a></h3>
+      <ul>
+        <li><a href="#qc3.data-warehousing.R13">qc3.data-warehousing.R13</a> <span class="ec-tier req">Required</span> Can describe the ETL (Extract, Transform, Load) process and its role in data warehousing.</li>
+        <li><a href="#qc3.data-warehousing.R14">qc3.data-warehousing.R14</a> <span class="ec-tier req">Required</span> Can compare ETL and ELT, explain where the transformation runs in each and why cloud warehouses favour ELT, and describe the steps of a pipeline that loads a source into a warehouse (extract, stage, transform, load, validate, log).</li>
+        <li><a href="#qc3.data-warehousing.P05">qc3.data-warehousing.P05</a> <span class="ec-tier pref">Preferred</span> Can explain the impact of using staging areas in large-scale ETL pipelines.</li>
+        <li><a href="#qc3.data-warehousing.P06">qc3.data-warehousing.P06</a> <span class="ec-tier pref">Preferred</span> Can explain the impact of using an Operation Data Store (ODS) in large-scale ETL pipelines.</li>
+        <li><a href="#qc3.data-warehousing.P08">qc3.data-warehousing.P08</a> <span class="ec-tier pref">Preferred</span> Can explain how a pipeline handles bad records, reruns and incremental loads so that a run can be repeated without duplicating or losing data.</li>
+        <li><a href="#qc3.data-warehousing.S01">qc3.data-warehousing.S01</a> <span class="ec-tier str">Stretch</span> Can evaluate trade-offs between different data warehouse architectures and propose an appropriate design for a given business scenario.</li>
+        <li><a href="#qc3.bigquery.R06">qc3.bigquery.R06</a> <span class="ec-tier req">Required</span> Exports and imports data to and from BigQuery, using various file formats, and destination/source (Google Cloud Storage and Google Sheets)</li>
+        <li><a href="#qc3.bigquery.P02">qc3.bigquery.P02</a> <span class="ec-tier pref">Preferred</span> Can use parameterized queries for better reusability and security.</li>
+        <li><a href="#qc3.bigquery.P03">qc3.bigquery.P03</a> <span class="ec-tier pref">Preferred</span> Uses BigQuery Data Transfer Services to automate the transfer of data from external sources.</li>
+        <li><a href="#qc3.bigquery.P04">qc3.bigquery.P04</a> <span class="ec-tier pref">Preferred</span> Query external data sources like Cloud Storage or Cloud SQL using federated queries</li>
+        <li><a href="#qc3.bigquery.P05">qc3.bigquery.P05</a> <span class="ec-tier pref">Preferred</span> Creates and manages BigQuery Connections (GCS, Cloud SQL, AWS S3) to enable federated or external querying.</li>
+      </ul>
+      <h3 id="w05d1"><a href="../weeks/week-05/day-1-gen-ai-and-prompt-engineering.html">Week 5 · Day 1 — Gen AI orientation &amp; prompt engineering</a></h3>
+      <ul>
+        <li><a href="#qc3.genai-in-development.R01">qc3.genai-in-development.R01</a> <span class="ec-tier req">Required</span> Familiar with Generative AI, the basic theory behind it, and its common applications.</li>
+      </ul>
+      <h3 id="w05d2"><a href="../weeks/week-05/day-2-llm-landscape-and-api-basics.html">Week 5 · Day 2 — LLM landscape &amp; API basics</a></h3>
+      <ul>
+        <li><a href="#qc3.genai-in-development.R04">qc3.genai-in-development.R04</a> <span class="ec-tier req">Required</span> Understand and apply prompt engineering techniques such as Iterative Prompting, Chain-of-Thought, and Sequential Prompting.</li>
+        <li><a href="#qc3.genai-in-development.P01">qc3.genai-in-development.P01</a> <span class="ec-tier pref">Preferred</span> Able to leverage GenAI in a collaborative environment, such as through the use of prompt libraries and version control.</li>
+      </ul>
+      <h3 id="w05d3"><a href="../weeks/week-05/day-3-ai-assisted-development.html">Week 5 · Day 3 — AI-assisted development</a></h3>
+      <ul>
+        <li><a href="#qc3.genai-in-development.R02">qc3.genai-in-development.R02</a> <span class="ec-tier req">Required</span> Understand the role that Generative AI plays in software development and how to use it effectively.</li>
+        <li><a href="#qc3.genai-in-development.R03">qc3.genai-in-development.R03</a> <span class="ec-tier req">Required</span> Able to leverage GenAI to learn new technology/frameworks (such as finding documentation, prompt engineering, etc.)</li>
+        <li><a href="#qc3.genai-in-development.R05">qc3.genai-in-development.R05</a> <span class="ec-tier req">Required</span> Use GenAI tools for code generation, and understand related use cases and best practices.</li>
+        <li><a href="#qc3.genai-in-development.R06">qc3.genai-in-development.R06</a> <span class="ec-tier req">Required</span> Use GenAI for unit testing, and understand its use cases and limitations.</li>
+        <li><a href="#qc3.genai-in-development.P02">qc3.genai-in-development.P02</a> <span class="ec-tier pref">Preferred</span> Use GenAI to assist in writing and improving documentation.</li>
+        <li><a href="#qc3.genai-in-development.P05">qc3.genai-in-development.P05</a> <span class="ec-tier pref">Preferred</span> Integrate GenAI tools into development environments and workflows (e.g., IDE plugins, APIs).</li>
+      </ul>
+      <h3 id="w05d4"><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">Week 5 · Day 4 — AI tooling: optimization, analysis &amp; security</a></h3>
+      <ul>
+        <li><a href="#qc3.genai-in-development.R07">qc3.genai-in-development.R07</a> <span class="ec-tier req">Required</span> Understands potential security risks associated with using GenAI in development, including code injection, insecure defaults, and data leakage.</li>
+        <li><a href="#qc3.genai-in-development.R08">qc3.genai-in-development.R08</a> <span class="ec-tier req">Required</span> Critically evaluate GenAI outputs for correctness, maintainability, and security.</li>
+        <li><a href="#qc3.genai-in-development.P03">qc3.genai-in-development.P03</a> <span class="ec-tier pref">Preferred</span> Use GenAI for code analysis, optimization, and refactoring, and understand the associated best practices.</li>
+        <li><a href="#qc3.genai-in-development.P04">qc3.genai-in-development.P04</a> <span class="ec-tier pref">Preferred</span> Understand the limitations, risks, and ethical considerations of GenAI-assisted development.</li>
+        <li><a href="#qc3.genai-in-development.P06">qc3.genai-in-development.P06</a> <span class="ec-tier pref">Preferred</span> Understand the legal ramifications of leveraging GenAI in development including licensing, IP, and copyright.</li>
+        <li><a href="#qc3.genai-in-development.S01">qc3.genai-in-development.S01</a> <span class="ec-tier str">Stretch</span> Able to identify and mitigate insecure or vulnerable code patterns in GenAI-generated outputs.</li>
+        <li><a href="#qc3.genai-in-development.S02">qc3.genai-in-development.S02</a> <span class="ec-tier str">Stretch</span> Compare and contrast GenAI-assisted development with traditional methods to assess effectiveness and appropriateness.</li>
+      </ul>
+      <h3 id="w05d5"><a href="../weeks/week-05/day-5-project-0-showcase.html">Week 5 · Day 5 — Project 0 showcase</a></h3>
+      <p>No criteria mapped to this day yet.</p>
+    </section>
+
+    <section class="step" id="cloud-computing">
+      <div class="tag">Section</div>
+      <h2>Cloud Computing</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc3.cloud-computing.R01"><td><input type="checkbox" data-ec="qc3.cloud-computing.R01" aria-label="Done: qc3.cloud-computing.R01"></td><td><code>qc3.cloud-computing.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Can define cloud computing and describe its essential characteristics (on-demand self-service, broad network access, resource pooling, rapid elasticity, measured service).</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R02"><td><input type="checkbox" data-ec="qc3.cloud-computing.R02" aria-label="Done: qc3.cloud-computing.R02"></td><td><code>qc3.cloud-computing.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Explain the benefits of using &quot;the cloud&quot; in terms of each cloud service model (IaaS, PaaS, SaaS)</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R03"><td><input type="checkbox" data-ec="qc3.cloud-computing.R03" aria-label="Done: qc3.cloud-computing.R03"></td><td><code>qc3.cloud-computing.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the public, private, hybrid and multi-cloud deployment models and name a situation that suits each.</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R04"><td><input type="checkbox" data-ec="qc3.cloud-computing.R04" aria-label="Done: qc3.cloud-computing.R04"></td><td><code>qc3.cloud-computing.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the main challenges of adopting cloud computing (cost control, security and compliance, vendor lock-in, latency, skills) and how an organisation plans for them.</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R05"><td><input type="checkbox" data-ec="qc3.cloud-computing.R05" aria-label="Done: qc3.cloud-computing.R05"></td><td><code>qc3.cloud-computing.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain how cloud services are priced (pay-as-you-go, reserved and committed use, free tiers, charges for compute, storage, queries and data egress) and estimate the cost of a small workload.</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R06"><td><input type="checkbox" data-ec="qc3.cloud-computing.R06" aria-label="Done: qc3.cloud-computing.R06"></td><td><code>qc3.cloud-computing.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Know the difference between a Region and Availability Zone</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.R07"><td><input type="checkbox" data-ec="qc3.cloud-computing.R07" aria-label="Done: qc3.cloud-computing.R07"></td><td><code>qc3.cloud-computing.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Can list and explain common GCP services</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+          <tr id="qc3.cloud-computing.P01"><td><input type="checkbox" data-ec="qc3.cloud-computing.P01" aria-label="Done: qc3.cloud-computing.P01"></td><td><code>qc3.cloud-computing.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can name the main data services of AWS, Azure and GCP (object storage, relational and NoSQL databases, data warehouse, data pipeline) and match a service on one provider to its equivalent on the other two.</td><td><a href="../weeks/week-04/day-1-cloud-computing-concepts.html">W4 · D1</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="big-data">
+      <div class="tag">Section</div>
+      <h2>Big Data</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc3.big-data.R01"><td><input type="checkbox" data-ec="qc3.big-data.R01" aria-label="Done: qc3.big-data.R01"></td><td><code>qc3.big-data.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain the 5 V&#x27;s of Big Data and describe how they influence data warehouse design.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R02"><td><input type="checkbox" data-ec="qc3.big-data.R02" aria-label="Done: qc3.big-data.R02"></td><td><code>qc3.big-data.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the components of a big data system (ingestion, storage, processing, analysis, visualisation) and the role of each.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R03"><td><input type="checkbox" data-ec="qc3.big-data.R03" aria-label="Done: qc3.big-data.R03"></td><td><code>qc3.big-data.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe a typical big data architecture, including batch and streaming paths, and explain why distributed storage and processing are needed.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R04"><td><input type="checkbox" data-ec="qc3.big-data.R04" aria-label="Done: qc3.big-data.R04"></td><td><code>qc3.big-data.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain the benefits of big data for an organisation (better decisions, new products, operational efficiency) with an example of each.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R05"><td><input type="checkbox" data-ec="qc3.big-data.R05" aria-label="Done: qc3.big-data.R05"></td><td><code>qc3.big-data.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the challenges of big data (data quality, integration of sources, storage and processing cost, privacy and governance, skills).</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R06"><td><input type="checkbox" data-ec="qc3.big-data.R06" aria-label="Done: qc3.big-data.R06"></td><td><code>qc3.big-data.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the stages of the data lifecycle (generation, collection, storage, processing, analysis, sharing, archival, deletion) and what happens to data at each stage.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R07"><td><input type="checkbox" data-ec="qc3.big-data.R07" aria-label="Done: qc3.big-data.R07"></td><td><code>qc3.big-data.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Can distinguish structured, semi-structured and unstructured data, give examples of each, and explain how each type is stored and queried.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+          <tr id="qc3.big-data.R08"><td><input type="checkbox" data-ec="qc3.big-data.R08" aria-label="Done: qc3.big-data.R08"></td><td><code>qc3.big-data.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Can compare common data file formats (CSV, JSON, XML, Parquet, Avro, ORC) by structure, schema handling, compression and typical use, and choose a format for a given workload.</td><td><a href="../weeks/week-04/day-2-big-data-fundamentals.html">W4 · D2</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="data-warehousing">
+      <div class="tag">Section</div>
+      <h2>Data Warehousing</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc3.data-warehousing.R01"><td><input type="checkbox" data-ec="qc3.data-warehousing.R01" aria-label="Done: qc3.data-warehousing.R01"></td><td><code>qc3.data-warehousing.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain the differences between OLTP and OLAP, including their respective use cases.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.R02"><td><input type="checkbox" data-ec="qc3.data-warehousing.R02" aria-label="Done: qc3.data-warehousing.R02"></td><td><code>qc3.data-warehousing.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Can distinguish between Data Warehouses and Data Lakes, and describe the key differences in their architecture and use cases.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.R03"><td><input type="checkbox" data-ec="qc3.data-warehousing.R03" aria-label="Done: qc3.data-warehousing.R03"></td><td><code>qc3.data-warehousing.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe common components of data warehouse architecture and how they interact.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.R04"><td><input type="checkbox" data-ec="qc3.data-warehousing.R04" aria-label="Done: qc3.data-warehousing.R04"></td><td><code>qc3.data-warehousing.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Can define a data mart, explain how it relates to a data warehouse, and describe when a dependent or independent data mart is appropriate.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.R05"><td><input type="checkbox" data-ec="qc3.data-warehousing.R05" aria-label="Done: qc3.data-warehousing.R05"></td><td><code>qc3.data-warehousing.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe common data quality problems (missing values, duplicates, inconsistent formats, invalid values) and the cleansing steps that fix them before data is loaded into a warehouse.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.R06"><td><input type="checkbox" data-ec="qc3.data-warehousing.R06" aria-label="Done: qc3.data-warehousing.R06"></td><td><code>qc3.data-warehousing.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Can define what a data model is and explain its role in organizing, storing, and retrieving data in a data warehouse.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R07"><td><input type="checkbox" data-ec="qc3.data-warehousing.R07" aria-label="Done: qc3.data-warehousing.R07"></td><td><code>qc3.data-warehousing.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain what data modeling is for and how a model moves from business requirements to tables.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R08"><td><input type="checkbox" data-ec="qc3.data-warehousing.R08" aria-label="Done: qc3.data-warehousing.R08"></td><td><code>qc3.data-warehousing.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain dimensional modeling concepts, including fact tables, dimension tables, and measures, to create basic data models.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R09"><td><input type="checkbox" data-ec="qc3.data-warehousing.R09" aria-label="Done: qc3.data-warehousing.R09"></td><td><code>qc3.data-warehousing.R09</code></td><td><span class="ec-tier req">Required</span></td><td>Can explain the purpose and benefits of dimensional modeling in data warehouse design, and differentiate it from entity-relationship modeling.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R10"><td><input type="checkbox" data-ec="qc3.data-warehousing.R10" aria-label="Done: qc3.data-warehousing.R10"></td><td><code>qc3.data-warehousing.R10</code></td><td><span class="ec-tier req">Required</span></td><td>Can compare different schema designs and identify suitable use cases for each.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R11"><td><input type="checkbox" data-ec="qc3.data-warehousing.R11" aria-label="Done: qc3.data-warehousing.R11"></td><td><code>qc3.data-warehousing.R11</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe a star schema (a fact table surrounded by dimension tables), identify the grain of the fact table, and design one for a given business process.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R12"><td><input type="checkbox" data-ec="qc3.data-warehousing.R12" aria-label="Done: qc3.data-warehousing.R12"></td><td><code>qc3.data-warehousing.R12</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe a snowflake schema, explain how it differs from a star schema, and state when the extra normalization is worth its join cost.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.R13"><td><input type="checkbox" data-ec="qc3.data-warehousing.R13" aria-label="Done: qc3.data-warehousing.R13"></td><td><code>qc3.data-warehousing.R13</code></td><td><span class="ec-tier req">Required</span></td><td>Can describe the ETL (Extract, Transform, Load) process and its role in data warehousing.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.R14"><td><input type="checkbox" data-ec="qc3.data-warehousing.R14" aria-label="Done: qc3.data-warehousing.R14"></td><td><code>qc3.data-warehousing.R14</code></td><td><span class="ec-tier req">Required</span></td><td>Can compare ETL and ELT, explain where the transformation runs in each and why cloud warehouses favour ELT, and describe the steps of a pipeline that loads a source into a warehouse (extract, stage, transform, load, validate, log).</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.P01"><td><input type="checkbox" data-ec="qc3.data-warehousing.P01" aria-label="Done: qc3.data-warehousing.P01"></td><td><code>qc3.data-warehousing.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain and apply key best practices in data warehouse design, including schema design, data quality, and performance optimization.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.P02"><td><input type="checkbox" data-ec="qc3.data-warehousing.P02" aria-label="Done: qc3.data-warehousing.P02"></td><td><code>qc3.data-warehousing.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Define and distinguish between conceptual, logical, and physical data models.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.P03"><td><input type="checkbox" data-ec="qc3.data-warehousing.P03" aria-label="Done: qc3.data-warehousing.P03"></td><td><code>qc3.data-warehousing.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Understands different data storage and data warehouse vendors, and can compare cloud-based versus on-premises data warehouse solutions in terms of scalability, cost, and maintenance.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.P04"><td><input type="checkbox" data-ec="qc3.data-warehousing.P04" aria-label="Done: qc3.data-warehousing.P04"></td><td><code>qc3.data-warehousing.P04</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain how to choose the appropriate Slowly Changing Dimension (SCD) type based on how the data changes and business reporting needs.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.P05"><td><input type="checkbox" data-ec="qc3.data-warehousing.P05" aria-label="Done: qc3.data-warehousing.P05"></td><td><code>qc3.data-warehousing.P05</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain the impact of using staging areas in large-scale ETL pipelines.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.P06"><td><input type="checkbox" data-ec="qc3.data-warehousing.P06" aria-label="Done: qc3.data-warehousing.P06"></td><td><code>qc3.data-warehousing.P06</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain the impact of using an Operation Data Store (ODS) in large-scale ETL pipelines.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.P07"><td><input type="checkbox" data-ec="qc3.data-warehousing.P07" aria-label="Done: qc3.data-warehousing.P07"></td><td><code>qc3.data-warehousing.P07</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain what denormalization is, why analytical stores denormalize where transactional databases normalize, and the trade-off in storage, query speed and update cost.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.data-warehousing.P08"><td><input type="checkbox" data-ec="qc3.data-warehousing.P08" aria-label="Done: qc3.data-warehousing.P08"></td><td><code>qc3.data-warehousing.P08</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can explain how a pipeline handles bad records, reruns and incremental loads so that a run can be repeated without duplicating or losing data.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.S01"><td><input type="checkbox" data-ec="qc3.data-warehousing.S01" aria-label="Done: qc3.data-warehousing.S01"></td><td><code>qc3.data-warehousing.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Can evaluate trade-offs between different data warehouse architectures and propose an appropriate design for a given business scenario.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.data-warehousing.S02"><td><input type="checkbox" data-ec="qc3.data-warehousing.S02" aria-label="Done: qc3.data-warehousing.S02"></td><td><code>qc3.data-warehousing.S02</code></td><td><span class="ec-tier str">Stretch</span></td><td>Can elaborate on all types (0-6) of slowly changing dimensions</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.data-warehousing.S03"><td><input type="checkbox" data-ec="qc3.data-warehousing.S03" aria-label="Done: qc3.data-warehousing.S03"></td><td><code>qc3.data-warehousing.S03</code></td><td><span class="ec-tier str">Stretch</span></td><td>Can apply dimensional modeling concepts to create basic data models, including designing fact tables, dimension tables, and measures.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="bigquery">
+      <div class="tag">Section</div>
+      <h2>BigQuery</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc3.bigquery.R01"><td><input type="checkbox" data-ec="qc3.bigquery.R01" aria-label="Done: qc3.bigquery.R01"></td><td><code>qc3.bigquery.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Understands BigQuery architecture, including the separation of storage and compute, slot usage, and how queries are executed.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R02"><td><input type="checkbox" data-ec="qc3.bigquery.R02" aria-label="Done: qc3.bigquery.R02"></td><td><code>qc3.bigquery.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Can create a dataset in a cloud data warehouse, explain how datasets group tables, and set its location and default table expiration.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R03"><td><input type="checkbox" data-ec="qc3.bigquery.R03" aria-label="Done: qc3.bigquery.R03"></td><td><code>qc3.bigquery.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Can create tables, managing schema, and understanding table structures within BigQuery, and set IAM roles and permissions for datasets and tables.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R04"><td><input type="checkbox" data-ec="qc3.bigquery.R04" aria-label="Done: qc3.bigquery.R04"></td><td><code>qc3.bigquery.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Can create, modify, and manage table schemas, including adding columns, updating data types, and setting table expiration.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R05"><td><input type="checkbox" data-ec="qc3.bigquery.R05" aria-label="Done: qc3.bigquery.R05"></td><td><code>qc3.bigquery.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Can load data into BigQuery using multiple methods (UI, CLI, and load jobs), including using custom schemas.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R06"><td><input type="checkbox" data-ec="qc3.bigquery.R06" aria-label="Done: qc3.bigquery.R06"></td><td><code>qc3.bigquery.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Exports and imports data to and from BigQuery, using various file formats, and destination/source (Google Cloud Storage and Google Sheets)</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.bigquery.R07"><td><input type="checkbox" data-ec="qc3.bigquery.R07" aria-label="Done: qc3.bigquery.R07"></td><td><code>qc3.bigquery.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Able to write and execute basic SQL queries in BigQuery to retrieve and analyze data.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R08"><td><input type="checkbox" data-ec="qc3.bigquery.R08" aria-label="Done: qc3.bigquery.R08"></td><td><code>qc3.bigquery.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Performs basic data transformations within BigQuery, such as aggregations, joins, and filtering.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.bigquery.R09"><td><input type="checkbox" data-ec="qc3.bigquery.R09" aria-label="Done: qc3.bigquery.R09"></td><td><code>qc3.bigquery.R09</code></td><td><span class="ec-tier req">Required</span></td><td>Use BigQuery UI and the bq command-line tool effectively.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+          <tr id="qc3.bigquery.R10"><td><input type="checkbox" data-ec="qc3.bigquery.R10" aria-label="Done: qc3.bigquery.R10"></td><td><code>qc3.bigquery.R10</code></td><td><span class="ec-tier req">Required</span></td><td>Understands common table partitioning strategies and can explain how partitioning affects cost and performance.</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.bigquery.P01"><td><input type="checkbox" data-ec="qc3.bigquery.P01" aria-label="Done: qc3.bigquery.P01"></td><td><code>qc3.bigquery.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Uses partitioning and clustering to optimize data storage and retrieval and optimize complex queries using query caching</td><td><a href="../weeks/week-04/day-4-dimensional-modeling.html">W4 · D4</a></td></tr>
+          <tr id="qc3.bigquery.P02"><td><input type="checkbox" data-ec="qc3.bigquery.P02" aria-label="Done: qc3.bigquery.P02"></td><td><code>qc3.bigquery.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Can use parameterized queries for better reusability and security.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.bigquery.P03"><td><input type="checkbox" data-ec="qc3.bigquery.P03" aria-label="Done: qc3.bigquery.P03"></td><td><code>qc3.bigquery.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Uses BigQuery Data Transfer Services to automate the transfer of data from external sources.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.bigquery.P04"><td><input type="checkbox" data-ec="qc3.bigquery.P04" aria-label="Done: qc3.bigquery.P04"></td><td><code>qc3.bigquery.P04</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Query external data sources like Cloud Storage or Cloud SQL using federated queries</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.bigquery.P05"><td><input type="checkbox" data-ec="qc3.bigquery.P05" aria-label="Done: qc3.bigquery.P05"></td><td><code>qc3.bigquery.P05</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Creates and manages BigQuery Connections (GCS, Cloud SQL, AWS S3) to enable federated or external querying.</td><td><a href="../weeks/week-04/day-5-etl-and-elt-pipelines.html">W4 · D5</a></td></tr>
+          <tr id="qc3.bigquery.S01"><td><input type="checkbox" data-ec="qc3.bigquery.S01" aria-label="Done: qc3.bigquery.S01"></td><td><code>qc3.bigquery.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Implements advanced data transformations, including window functions and recursive queries.</td><td><a href="../weeks/week-04/day-3-data-warehousing-and-bigquery.html">W4 · D3</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="step" id="genai-in-development">
+      <div class="tag">Section</div>
+      <h2>GenAI in Development</h2>
+      <table class="ec-table">
+        <thead><tr><th>Done</th><th>ID</th><th>Tier</th><th>Criterion</th><th>Covered on</th></tr></thead>
+        <tbody>
+          <tr id="qc3.genai-in-development.R01"><td><input type="checkbox" data-ec="qc3.genai-in-development.R01" aria-label="Done: qc3.genai-in-development.R01"></td><td><code>qc3.genai-in-development.R01</code></td><td><span class="ec-tier req">Required</span></td><td>Familiar with Generative AI, the basic theory behind it, and its common applications.</td><td><a href="../weeks/week-05/day-1-gen-ai-and-prompt-engineering.html">W5 · D1</a></td></tr>
+          <tr id="qc3.genai-in-development.R02"><td><input type="checkbox" data-ec="qc3.genai-in-development.R02" aria-label="Done: qc3.genai-in-development.R02"></td><td><code>qc3.genai-in-development.R02</code></td><td><span class="ec-tier req">Required</span></td><td>Understand the role that Generative AI plays in software development and how to use it effectively.</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.R03"><td><input type="checkbox" data-ec="qc3.genai-in-development.R03" aria-label="Done: qc3.genai-in-development.R03"></td><td><code>qc3.genai-in-development.R03</code></td><td><span class="ec-tier req">Required</span></td><td>Able to leverage GenAI to learn new technology/frameworks (such as finding documentation, prompt engineering, etc.)</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.R04"><td><input type="checkbox" data-ec="qc3.genai-in-development.R04" aria-label="Done: qc3.genai-in-development.R04"></td><td><code>qc3.genai-in-development.R04</code></td><td><span class="ec-tier req">Required</span></td><td>Understand and apply prompt engineering techniques such as Iterative Prompting, Chain-of-Thought, and Sequential Prompting.</td><td><a href="../weeks/week-05/day-2-llm-landscape-and-api-basics.html">W5 · D2</a></td></tr>
+          <tr id="qc3.genai-in-development.R05"><td><input type="checkbox" data-ec="qc3.genai-in-development.R05" aria-label="Done: qc3.genai-in-development.R05"></td><td><code>qc3.genai-in-development.R05</code></td><td><span class="ec-tier req">Required</span></td><td>Use GenAI tools for code generation, and understand related use cases and best practices.</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.R06"><td><input type="checkbox" data-ec="qc3.genai-in-development.R06" aria-label="Done: qc3.genai-in-development.R06"></td><td><code>qc3.genai-in-development.R06</code></td><td><span class="ec-tier req">Required</span></td><td>Use GenAI for unit testing, and understand its use cases and limitations.</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.R07"><td><input type="checkbox" data-ec="qc3.genai-in-development.R07" aria-label="Done: qc3.genai-in-development.R07"></td><td><code>qc3.genai-in-development.R07</code></td><td><span class="ec-tier req">Required</span></td><td>Understands potential security risks associated with using GenAI in development, including code injection, insecure defaults, and data leakage.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.R08"><td><input type="checkbox" data-ec="qc3.genai-in-development.R08" aria-label="Done: qc3.genai-in-development.R08"></td><td><code>qc3.genai-in-development.R08</code></td><td><span class="ec-tier req">Required</span></td><td>Critically evaluate GenAI outputs for correctness, maintainability, and security.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.P01"><td><input type="checkbox" data-ec="qc3.genai-in-development.P01" aria-label="Done: qc3.genai-in-development.P01"></td><td><code>qc3.genai-in-development.P01</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Able to leverage GenAI in a collaborative environment, such as through the use of prompt libraries and version control.</td><td><a href="../weeks/week-05/day-2-llm-landscape-and-api-basics.html">W5 · D2</a></td></tr>
+          <tr id="qc3.genai-in-development.P02"><td><input type="checkbox" data-ec="qc3.genai-in-development.P02" aria-label="Done: qc3.genai-in-development.P02"></td><td><code>qc3.genai-in-development.P02</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Use GenAI to assist in writing and improving documentation.</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.P03"><td><input type="checkbox" data-ec="qc3.genai-in-development.P03" aria-label="Done: qc3.genai-in-development.P03"></td><td><code>qc3.genai-in-development.P03</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Use GenAI for code analysis, optimization, and refactoring, and understand the associated best practices.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.P04"><td><input type="checkbox" data-ec="qc3.genai-in-development.P04" aria-label="Done: qc3.genai-in-development.P04"></td><td><code>qc3.genai-in-development.P04</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Understand the limitations, risks, and ethical considerations of GenAI-assisted development.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.P05"><td><input type="checkbox" data-ec="qc3.genai-in-development.P05" aria-label="Done: qc3.genai-in-development.P05"></td><td><code>qc3.genai-in-development.P05</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Integrate GenAI tools into development environments and workflows (e.g., IDE plugins, APIs).</td><td><a href="../weeks/week-05/day-3-ai-assisted-development.html">W5 · D3</a></td></tr>
+          <tr id="qc3.genai-in-development.P06"><td><input type="checkbox" data-ec="qc3.genai-in-development.P06" aria-label="Done: qc3.genai-in-development.P06"></td><td><code>qc3.genai-in-development.P06</code></td><td><span class="ec-tier pref">Preferred</span></td><td>Understand the legal ramifications of leveraging GenAI in development including licensing, IP, and copyright.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.S01"><td><input type="checkbox" data-ec="qc3.genai-in-development.S01" aria-label="Done: qc3.genai-in-development.S01"></td><td><code>qc3.genai-in-development.S01</code></td><td><span class="ec-tier str">Stretch</span></td><td>Able to identify and mitigate insecure or vulnerable code patterns in GenAI-generated outputs.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+          <tr id="qc3.genai-in-development.S02"><td><input type="checkbox" data-ec="qc3.genai-in-development.S02" aria-label="Done: qc3.genai-in-development.S02"></td><td><code>qc3.genai-in-development.S02</code></td><td><span class="ec-tier str">Stretch</span></td><td>Compare and contrast GenAI-assisted development with traditional methods to assess effectiveness and appropriateness.</td><td><a href="../weeks/week-05/day-4-ai-tooling-review-and-security.html">W5 · D4</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training</footer>
+<script>
+(function () {
+  var KEY = "tc_exit_qc3";
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("input[data-ec]"));
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function paint() {
+    var n = 0;
+    boxes.forEach(function (b) { var on = !!state[b.getAttribute("data-ec")]; b.checked = on; var tr = b.closest("tr"); if (tr) tr.classList.toggle("ec-done", on); if (on) n++; });
+    var c = document.getElementById("ec-count"); if (c) c.textContent = n + " of " + boxes.length + " ticked";
+  }
+  boxes.forEach(function (b) { b.addEventListener("change", function () { var id = b.getAttribute("data-ec"); if (b.checked) state[id] = 1; else delete state[id]; save(); paint(); }); });
+  var r = document.getElementById("ec-reset"); if (r) r.addEventListener("click", function () { state = {}; save(); paint(); });
+  paint();
+})();
+</script>
+</body>
+</html>

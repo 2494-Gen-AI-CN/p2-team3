@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects | 2494 · Gen-AI Python</title>
+<link rel="stylesheet" href="../assets/css/style.css?v=20261214">
+<script src="../assets/js/theme.js?v=20261214"></script>
+<style>
+  .pj-main { padding-top: 0; }
+  .pj-page { max-width: 980px; margin: 0 auto; padding-top: 30px; padding-bottom: 50px; }
+  .pj-page .lede { max-width: none; margin: 0 0 10px; }
+  .pj-page .lede h1 { font-size: 40px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -.5px; }
+  .pj-page .lede .meta { display: flex; gap: 14px 18px; flex-wrap: wrap; align-items: center; color: var(--ink-soft); font-size: 15px; }
+  .pj-page .lede .meta b { color: var(--ink); }
+  .pj-page .lede p { font-size: 18px; line-height: 1.6; color: var(--ink-soft); margin: 14px 0 0; }
+  .pj-page .step { opacity: 1; min-height: 0; justify-content: flex-start; padding: 30px 0 10px; border-left: 0; margin-left: 0; padding-left: 0; }
+  .pj-page [id] { scroll-margin-top: 72px; }
+  .pj-page .step h2 { font-size: 28px; line-height: 1.15; margin: 6px 0 12px; }
+  .pj-page .step h3 { font-size: 19px; line-height: 1.3; margin: 22px 0 6px; }
+  .pj-page .step ul, .pj-page .step ol { margin: 0 0 14px; padding-left: 22px; font-size: 16px; line-height: 1.55; }
+  .pj-page .step li { margin: 0 0 5px; }
+  .pj-page .step p { font-size: 16px; line-height: 1.6; color: var(--ink-soft); margin: 0 0 12px; }
+  .pj-page .step code, .pj-facts code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .pj-page .step pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
+  .pj-page .step pre code { background: none; padding: 0; }
+  .pj-page .step table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; margin: 0 0 18px; }
+  .pj-page .step th, .pj-page .step td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .pj-page .step thead th { background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .pj-facts th { width: 150px; background: var(--surface-2); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .pj-status { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  .pj-status.open, .pj-status.published { color: var(--good-ink); border-color: var(--good-line); background: var(--good-soft); }
+  .pj-status.draft { color: var(--warn-ink); border-color: var(--warn-line); background: var(--warn-soft); }
+  .pj-status.closed { color: var(--dim); }
+  .pj-draft { border-left: 3px solid var(--warn-line); padding-left: 12px; }
+  .pj-facts .pj-checkpoints { margin: 0; padding-left: 18px; }
+  .pj-checkpoints li { font-weight: 600; color: var(--ink); }
+  .pj-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 24px 0 0; }
+  .pj-card, .pj-slot { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pj-card h2, .pj-slot h2 { font-size: 22px; line-height: 1.2; margin: 0; }
+  .pj-card .pj-when { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .pj-card .pj-status { align-self: flex-start; }
+  .pj-card .fr-btn { margin-top: auto; align-self: flex-start; }
+  .pj-card.pj-closed { opacity: .7; }
+  .pj-slot { opacity: .75; }
+  .pj-slot .ritual { align-self: flex-start; }
+  .pj-intro p, .pj-empty { font-size: 17px; line-height: 1.65; color: var(--ink-soft); margin: 0 0 12px; }
+  @media (max-width: 700px) { .pj-page .lede h1 { font-size: 30px; } .pj-facts th { width: auto; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#reading-main">Skip to content</a>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="brand"><a href="../index.html"><b>2494</b>·Gen-AI</a></span>
+    <a class="topnav" href="../index.html">Home</a>
+  </div>
+  <nav class="topbar-center">
+    <a class="topnav" href="https://github.com/2494-Gen-AI-CN/demos" target="_blank" rel="noopener">Demos</a>
+    <a class="topnav" href="../exit-criteria/index.html">Exit criteria</a>
+    <a class="topnav" href="../interview/index.html">Interview practice</a>
+    <a class="topnav" href="index.html">Projects</a>
+  </nav>
+  <div class="topbar-right"></div>
+</div>
+
+<main class="lesson2 pj-main" id="reading-main">
+  <article class="reading-col pj-page">
+    <div class="lede">
+      <h1>Projects</h1>
+      <p>The spec sheets for the course projects and the short sprints. Each one says what to build, how to hand it
+      in and when it is due. Due days and checkpoints carry a 🏁 on the <a href="../index.html">course calendar</a>.</p>
+    </div>
+
+    <section class="step" id="official">
+      <div class="tag">Official projects</div>
+      <h2>Projects</h2>
+      <p class="pj-empty">Each project runs over several weeks and ends with a showcase.</p>
+      <div class="pj-cards">
+      <div class="callout pj-card" data-slug="P0-dataset-to-warehouse">
+        <div class="k">Project 0 · Weeks 1–5</div>
+        <h2>Project 0: Data Warehouse and Analytics for a Client</h2>
+        <p class="pj-when">Showcase: Fri Nov 13, 2026</p>
+        <span class="pj-status published">Published</span>
+        <a class="fr-btn" href="P0-dataset-to-warehouse.html">Open the spec</a>
+      </div>
+      <div class="callout pj-card" data-slug="P1-neural-network-families">
+        <div class="k">Project 1 · Weeks 6–8</div>
+        <h2>Project 1: Neural Network Families</h2>
+        <p class="pj-when">Showcase: Fri Dec 4, 2026</p>
+        <span class="pj-status published">Published</span>
+        <a class="fr-btn" href="P1-neural-network-families.html">Open the spec</a>
+      </div>
+      <div class="callout pj-card" data-slug="P2-business-workflow">
+        <div class="k">Project 2 · Weeks 9–11</div>
+        <h2>Project 2: An AI-Assisted Business Workflow</h2>
+        <p class="pj-when">Showcase: Thu Dec 24, 2026</p>
+        <span class="pj-status published">Published</span>
+        <a class="fr-btn" href="P2-business-workflow.html">Open the spec</a>
+      </div>
+      </div>
+    </section>
+
+    <section class="step" id="sprints">
+      <div class="tag">Sprints</div>
+      <h2>Sprints</h2>
+      <p class="pj-empty">A sprint is a few days of work, often in pairs, handed in under the week's
+      <code>hackathon/</code> folder of your learner repository.</p>
+      <div class="pj-cards">
+      <div class="callout pj-card" data-slug="data-analysis-mini-sprint">
+        <div class="k">Sprint · Pairs</div>
+        <h2>Data analysis and visualisation mini-sprint</h2>
+        <p class="pj-when">Assigned Wed Oct 21, 2026 · due Mon Oct 26, 2026</p>
+        <span class="pj-status open">Open</span>
+        <a class="fr-btn" href="data-analysis-mini-sprint.html">Open the spec</a>
+      </div>
+      </div>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">2494 · Gen-AI Python Developer Training</footer>
+</body>
+</html>
