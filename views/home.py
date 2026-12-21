@@ -1,4 +1,4 @@
-"""R-13: the Home page, the 2494 Cohort Operations Desk.
+"""R-13: the Home page, RevBot, the 2494 Cohort Operations Desk.
 
 A learner sends a request and reads the reply with its sources and the path it took
 through the graph. When the graph pauses before a simulated action, a trainer approves
@@ -85,7 +85,7 @@ paused = bool(st.session_state.turns and (st.session_state.turns[-1]["state"] or
 
 # --- Sidebar ---------------------------------------------------------------------------
 with st.sidebar:
-    st.header("🎓 Cohort Operations Desk")
+    st.header("🎓 RevBot")
     st.caption("Curriculum Q&A and cohort requests, checked against policy, approved by a trainer.")
     st.button("New conversation", on_click=new_conversation, width="stretch", disabled=busy)
     st.caption(f"Conversation id: `{st.session_state.thread_id}`")
@@ -111,7 +111,8 @@ with st.sidebar:
 
 
 # --- Conversation ----------------------------------------------------------------------
-st.title("2494 Cohort Operations Desk")
+st.title("RevBot")
+st.subheader("2494 Cohort Operations Desk")
 st.caption(
     "Ask about the course schedule and policies, or request an extension, QC retake or excused absence "
     "for a learner id (L-1001 … L-1012). Emails and phone numbers are masked before any model or log "
