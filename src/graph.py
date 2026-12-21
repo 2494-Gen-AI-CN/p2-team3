@@ -12,6 +12,7 @@ and the approval are all plain Python below.
 
 import re
 import sqlite3
+import threading
 from typing import Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -478,9 +479,16 @@ def view(graph, thread_id: str) -> dict:
     return values
 
 
-def submit(graph, thread_id: str, text: str) -> dict:
-    """Start one request. PII is masked here, before the graph, its checkpointer or a model sees it."""
-    graph.invoke({"masked_message": mask_pii(text)}, _cfg(thread_id))
+def submit(graph, thread_id: str, text: str, stop: threading.Event | None = None) -> dict:
+    """Start one request. PII is masked here, before the graph, its checkpointer or a model sees it.
+
+    Setting `stop` ends the run at the next node boundary; the node already running finishes.
+    """
+    if stop and stop.is_set():
+        return view(graph, thread_id)
+    for _ in graph.stream({"masked_message": mask_pii(text)}, _cfg(thread_id), stream_mode="updates"):
+        if stop and stop.is_set():
+            break
     return view(graph, thread_id)
 
 

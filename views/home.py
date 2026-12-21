@@ -6,6 +6,7 @@ or rejects it with a button.
 """
 
 import json
+import threading
 import uuid
 
 import streamlit as st
@@ -37,6 +38,8 @@ def new_conversation():
     st.session_state.thread_id = f"ui-{uuid.uuid4().hex[:8]}"
     st.session_state.turns = []
     st.session_state.job = None
+    st.session_state.stop = threading.Event()
+    st.session_state.run_lock = threading.Lock()
 
 
 if "thread_id" not in st.session_state:
@@ -46,8 +49,11 @@ graph = get_graph()
 
 
 def run_safely(fn, *args):
+    thread_id = st.session_state.thread_id
     try:
-        return fn(graph, st.session_state.thread_id, *args)
+        # A stopped request finishes its current step in the background, so the next one waits for it.
+        with st.session_state.run_lock:
+            return fn(graph, thread_id, *args)
     except Exception as exc:  # the graph handles tool/model errors; this guards the page itself
         return {"final_response": f"Sorry, something went wrong ({type(exc).__name__}). Nothing was changed.",
                 "outcome": "failed_gracefully", "paused": False, "visited_nodes": []}
@@ -57,7 +63,13 @@ def run_safely(fn, *args):
 # the loader on it, and only then runs the graph (at the end of this file).
 def send(text: str):
     st.session_state.turns.append({"user": mask_pii(text), "state": None})
-    st.session_state.job = (submit, text)
+    st.session_state.stop = threading.Event()  # a new one each time: the last request may still hold the old one
+    st.session_state.job = (submit, text, st.session_state.stop)
+
+
+def stop_request():
+    st.session_state.stop.set()
+    st.session_state.job = None
 
 
 def decide(decision: str, note: str):
@@ -151,7 +163,7 @@ for i, turn in enumerate(st.session_state.turns):
             if busy and is_last:
                 show_loader("Working on your request…")
             else:
-                st.warning("This request was interrupted before it finished. Please send it again.")
+                st.warning("This request was stopped before it finished.")
         continue
     with st.chat_message("assistant"):
         if state.get("paused"):
@@ -188,6 +200,23 @@ prompt = st.chat_input(
     "Waiting for the trainer's decision above…" if paused else "Ask a question or make a request",
     disabled=paused or busy,
 )
+# While a request runs, a square stop button covers the send button. A trainer's decision has none:
+# stopping halfway could leave the action recorded but the approval still showing.
+if busy and st.session_state.job[0] is submit:
+    st.html(
+        """<style>
+        [data-testid=stChatInputSubmitButton] { visibility: hidden; }
+        /* The send button's box: 32px square, 17px from the right and 13px from the top of the input. */
+        [data-testid=stBottomBlockContainer] > [data-testid=stVerticalBlock] { position: relative; }
+        .st-key-stop-request { position: absolute; top: 13px; right: 17px; width: 32px; z-index: 1; }
+        .st-key-stop-request button { width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; }
+        .st-key-stop-request button p { font-size: 0; }
+        .st-key-stop-request button p::before {
+            content: ""; display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor;
+        }
+        </style>"""
+    )
+    st.bottom.button("Stop", key="stop-request", type="primary", on_click=stop_request)
 if prompt:
     send(prompt)
     st.rerun()
