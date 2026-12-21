@@ -84,8 +84,8 @@ TOPIC_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             "Label a question sent to the help desk of a Gen-AI Python training program.\n"
-            "- lesson: it asks how a technical concept, tool, command or piece of code works, what it does, why "
-            "it is used, or how two of them compare.\n"
+            "- lesson: it asks what a technical concept, tool, library, command or piece of code is, how it "
+            "works, what it does, why it is used, or how two of them compare.\n"
             "- program: everything else, such as which week covers something, what a week covers, the schedule, "
             "dates, projects, exams, policies, refunds, fees, rules, contacts, people or links.",
         ),
