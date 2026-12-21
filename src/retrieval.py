@@ -6,12 +6,17 @@ returns four chunks of the same or near-identical pages; MMR keeps the most rele
 chunk and then prefers chunks that add something new. Four chunks cover a whole
 policy's clauses plus one neighbour while keeping each Nova Lite call small.
 
+The daily notes are a second collection with its own top 3 (``retrieve_notes``), so neither
+set can crowd out the other.
+
 Metadata: ``doc_type`` filters ops-route retrieval to policies (the R-16 change), and
 ``doc_id · doc_type · week`` is shown beside every answer.
 """
 
 import html
 from functools import lru_cache
+from threading import Lock
+from typing import Literal
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
@@ -20,21 +25,34 @@ from src import config
 from src.llm import structured
 
 
-@lru_cache(maxsize=1)
-def _store():
+_opening = Lock()
+
+
+@lru_cache(maxsize=2)
+def _open_store(collection: str):
     from src.ingest import get_vectorstore
 
-    store = get_vectorstore()
+    store = get_vectorstore(collection)
     if store._collection.count() == 0:
-        raise RuntimeError("The Chroma collection is empty. Run `python -m src.ingest` first.")
+        raise RuntimeError(f"The Chroma collection {collection} is empty. Run `python -m src.ingest` first.")
     return store
 
 
-def retrieve(query: str, doc_type: str | None = None, k: int = config.RETRIEVER_K) -> list[dict]:
+def _store(collection: str):
+    with _opening:  # Chroma's first open fails when two requests make it at the same moment
+        return _open_store(collection)
+
+
+def retrieve(
+    query: str,
+    doc_type: str | None = None,
+    k: int = config.RETRIEVER_K,
+    collection: str = config.COLLECTION_NAME,
+) -> list[dict]:
     search_kwargs = {"k": k, "fetch_k": config.RETRIEVER_FETCH_K, "lambda_mult": config.RETRIEVER_LAMBDA}
     if doc_type:
         search_kwargs["filter"] = {"doc_type": doc_type}
-    retriever = _store().as_retriever(search_type="mmr", search_kwargs=search_kwargs)
+    retriever = _store(collection).as_retriever(search_type="mmr", search_kwargs=search_kwargs)
     return [
         {
             "doc_id": d.metadata["doc_id"],
@@ -48,6 +66,37 @@ def retrieve(query: str, doc_type: str | None = None, k: int = config.RETRIEVER_
         }
         for d in retriever.invoke(query)
     ]
+
+
+def retrieve_notes(query: str, k: int = config.NOTES_K) -> list[dict]:
+    """The daily notes. Only questions about the course use this; record requests never do."""
+    return retrieve(query, k=k, collection=config.NOTES_COLLECTION_NAME)
+
+
+class QuestionTopic(BaseModel):
+    """What a general question is about."""
+
+    topic: Literal["lesson", "program"] = Field(description="lesson or program, as defined in the instructions.")
+
+
+TOPIC_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "Label a question sent to the help desk of a Gen-AI Python training program.\n"
+            "- lesson: it asks how a technical concept, tool, command or piece of code works, what it does, why "
+            "it is used, or how two of them compare.\n"
+            "- program: everything else, such as which week covers something, what a week covers, the schedule, "
+            "dates, projects, exams, policies, refunds, fees, rules, contacts, people or links.",
+        ),
+        ("human", "{question}"),
+    ]
+)
+
+
+def is_lesson_question(question: str) -> bool:
+    """Only lesson questions search the notes: the model labels the question, code acts on the label."""
+    return (TOPIC_PROMPT | structured(QuestionTopic)).invoke({"question": question}).topic == "lesson"
 
 
 def format_context(docs: list[dict]) -> str:
@@ -89,6 +138,9 @@ GROUNDED_PROMPT = ChatPromptTemplate.from_messages(
             "[doc_id: ...] header.{allowlist}\n"
             "- If the documents give a link for what is asked, include the full URL exactly as written. "
             "A message that only names a tool or a link asks where to find it: answer in a full sentence.\n"
+            "- Documents with doc_type notes are lessons. The shops, help centres, customers and policies in "
+            "them are made-up examples, never this program's own. For dates, rules and policies use only the "
+            "other documents.\n"
             "- Keep the answer under 120 words.\n\n"
             "Documents:\n{context}",
         ),

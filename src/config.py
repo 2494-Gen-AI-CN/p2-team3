@@ -28,6 +28,8 @@ DOCS_DIR = ROOT / "data" / "docs"
 DB_PATH = Path(os.getenv("COHORT_DB_PATH", ROOT / "data" / "cohort.db"))
 CHROMA_DIR = Path(os.getenv("CHROMA_DIR", ROOT / "chroma_db"))
 COLLECTION_NAME = "cohort_ops_docs"
+NOTES_COLLECTION_NAME = "course_notes"
+NOTES_VECTORS = ROOT / "data" / "notes_vectors.npz"  # saved embeddings, so a fresh clone need not make 2,000 calls
 LOG_DIR = Path(os.getenv("LOG_DIR", ROOT / "logs"))
 WORKFLOW_LOG = LOG_DIR / "workflow.jsonl"
 SIMULATED_ACTIONS_LOG = LOG_DIR / "simulated_actions.jsonl"
@@ -40,6 +42,13 @@ CHUNK_OVERLAP = 120
 RETRIEVER_K = 4  # four chunks fit a policy's clauses plus a neighbour, at low token cost
 RETRIEVER_FETCH_K = 12  # MMR re-ranks 12 candidates so the 4 kept are not near-duplicates
 RETRIEVER_LAMBDA = 0.6  # leans to relevance, with some diversity
+# The daily notes are a separate collection: at ~25 times the size, they would crowd our own documents
+# out of a shared top 4. A section of a lesson is usually under 1,500 characters, so it stays whole.
+NOTES_CHUNK_SIZE = 1500
+NOTES_CHUNK_OVERLAP = 150
+NOTES_K = 3  # added to RETRIEVER_K for lesson questions
+# HOME_SEARCH_NOTES=0 reproduces the desk before the notes were added (see src/eval_notes.py).
+HOME_SEARCH_NOTES = os.getenv("HOME_SEARCH_NOTES", "1") != "0"
 # Filter ops-route retrieval to doc_type="policy" (measured as a side experiment; see README).
 OPS_POLICY_FILTER = os.getenv("OPS_POLICY_FILTER", "1") != "0"
 # R-16 change: list the retrieved doc ids in the grounded-answer prompt as the only ids it may

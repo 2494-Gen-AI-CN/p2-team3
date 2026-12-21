@@ -11,7 +11,8 @@ from src.pii import mask_pii
 
 st.html(
     """<style>
-    .stMainBlockContainer { padding: 3.75rem 0 0; }
+    /* The gap on the left keeps a drag from the start of a line off the sidebar's resize handle. */
+    .stMainBlockContainer { padding: 3.75rem 0 0 0.75rem; }
     .stMainBlockContainer iframe { height: calc(100vh - 3.75rem); display: block; }
     .stMain { overflow: hidden; }
     </style>"""
@@ -35,7 +36,7 @@ with st.sidebar:
     st.header("Ask about the notes")
     if not asked:
         st.markdown("Highlight any text in the notes, then type a question about it. The answer appears here.")
-        st.caption("Answers use only the page you are reading.")
+        st.caption("Answers come from the page you are reading, or from the other daily notes if it doesn't cover the question.")
     for item in asked:
         with st.container(border=True):
             quote = item["highlight"][:240] + ("…" if len(item["highlight"]) > 240 else "")
@@ -44,7 +45,10 @@ with st.sidebar:
             st.markdown(f"**{item['question']}**")
             if item["result"]:
                 st.markdown(item["result"]["answer"])
-                st.caption(f"Source: [{item['result']['title']}]({item['result']['url']})")
+                if item["result"]["from_other_pages"]:
+                    st.caption("This page doesn't cover that, so the answer comes from other notes.")
+                for source in item["result"]["sources"]:
+                    st.caption(f"Source: [{source['title']}]({source['url']})")
             elif item["started"]:
                 st.warning("This question was interrupted. Please ask it again.")
             else:

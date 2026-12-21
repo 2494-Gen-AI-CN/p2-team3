@@ -8,8 +8,11 @@ import re
 import pytest
 
 from src import config, rules
+from src import graph as graph_module
 from src.graph import INTEGRITY_RE, route_after_review, route_after_triage
-from src.notes import MAX_PAGE_CHARS, around_highlight, read_page
+from src.ingest import saved_vectors
+from src.notes import MAX_PAGE_CHARS, around_highlight, is_on_page, read_page
+from src.notes_chunks import SITE_DIR, SITE_URL, load_notes_chunks, pack
 from src.pii import mask_pii
 from src.retrieval import GroundedAnswer, source_url, verify_answer
 from src.tools import ToolError, lookup_checkpoint, lookup_learner
@@ -175,3 +178,62 @@ def test_course_links_match_the_notes_site():
 def test_escaped_url_in_an_answer_is_repaired():
     result = GroundedAnswer(can_answer=True, answer="&quot;https://x.test/?a=1&amp;b=2&quot;", cited_doc_ids=["CUR-LINKS"])
     assert verify_answer(result, [{"doc_id": "CUR-LINKS"}])["answer"] == "https://x.test/?a=1&b=2"
+
+
+# --- Notes in the search -------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def notes_chunks():
+    return load_notes_chunks()
+
+
+def test_every_daily_page_is_chunked_with_unique_ids_and_links(notes_chunks):
+    pages = {p.relative_to(SITE_DIR).as_posix() for p in SITE_DIR.glob("weeks/*/*.html")}
+    assert {c.metadata["source"].removeprefix(SITE_URL) for c in notes_chunks} == pages
+    assert len({c.metadata["chunk_id"] for c in notes_chunks}) == len(notes_chunks)
+    assert max(len(c.page_content) for c in notes_chunks) < 2 * config.NOTES_CHUNK_SIZE
+
+
+def test_quiz_and_practice_answers_are_not_searchable(notes_chunks):
+    text = "\n".join(c.page_content for c in notes_chunks)
+    page = (SITE_DIR / "weeks/week-10/day-5-agentic-ai-and-langgraph-fundamentals.html").read_text(encoding="utf-8")
+    quiz = "In a chain and in an agent, who decides the next step, and what does that change"
+    assert quiz in page and quiz not in text
+    assert "A reducer is the function that joins a node's update" in text
+
+
+def test_code_stays_with_the_paragraph_before_it():
+    lead_in, code = "This loop runs three times:", "```\nfor i in range(3): ...\n```"
+    pieces = pack(["x" * 1480, lead_in, code], 1500)
+    assert pieces[-1] == f"{lead_in}\n\n{code}"
+
+
+def test_record_requests_never_search_the_notes(monkeypatch):
+    searched = []
+    monkeypatch.setattr(graph_module, "retrieve", lambda *a, **k: searched.append("ours") or [])
+    monkeypatch.setattr(graph_module, "retrieve_notes", lambda *a, **k: searched.append("notes") or [])
+    monkeypatch.setattr(graph_module.roles, "coordinate", lambda *a, **k: 1 / 0)
+    graph_module.ops_worker(
+        {"request_type": "extension", "triage": {}, "learner_id": "L-1002", "target_checkpoint": "W10-LAB", "masked_message": "x"}
+    )
+    assert searched == ["ours"]
+    monkeypatch.setattr(graph_module, "grounded_answer", lambda *a: 1 / 0)
+    monkeypatch.setattr(graph_module, "is_lesson_question", lambda q: False)
+    graph_module.curriculum_qa({"masked_message": "x"})
+    assert searched == ["ours", "ours"]
+    monkeypatch.setattr(graph_module, "is_lesson_question", lambda q: True)
+    graph_module.curriculum_qa({"masked_message": "x"})
+    assert searched == ["ours", "ours", "ours", "notes"]
+
+
+def test_saved_vectors_match_the_notes(notes_chunks):
+    saved = saved_vectors()
+    missing = [c.metadata["chunk_id"] for c in notes_chunks if c.metadata["content_hash"] not in saved]
+    assert not missing, "run `python -m src.ingest --save-vectors`"
+    assert {len(v) for v in saved.values()} == {1024}
+
+
+def test_an_answer_must_rest_on_a_sentence_that_is_on_the_page():
+    page = "A reducer joins a node's update\n  to the stored value. Nodes return updates."
+    assert is_on_page("A reducer joins a node\u2019s update to the stored value.", page)
+    assert not is_on_page("Default values are evaluated once, at definition.", page)
+    assert not is_on_page("", page) and not is_on_page("a node", page)
