@@ -13,6 +13,7 @@ from src.graph import INTEGRITY_RE, route_after_review, route_after_triage
 from src.ingest import saved_vectors
 from src.notes import MAX_PAGE_CHARS, around_highlight, is_on_page, read_page
 from src.notes_chunks import SITE_DIR, SITE_URL, load_notes_chunks, pack
+from src.path_graph import EDGE_LABELS, path_dot, path_steps, workflow_edges
 from src.pii import mask_pii
 from src.retrieval import GroundedAnswer, source_url, verify_answer
 from src.tools import ToolError, lookup_checkpoint, lookup_learner
@@ -237,3 +238,30 @@ def test_an_answer_must_rest_on_a_sentence_that_is_on_the_page():
     assert is_on_page("A reducer joins a node\u2019s update to the stored value.", page)
     assert not is_on_page("Default values are evaluated once, at definition.", page)
     assert not is_on_page("", page) and not is_on_page("a node", page)
+
+
+# --- The path modal and the README graph ------------------------------------------------
+def test_readme_graph_matches_the_code():
+    mermaid = (config.ROOT / "README.md").read_text(encoding="utf-8").split("```mermaid")[1].split("```")[0]
+    names = {"START": "__start__", "END": "__end__"}
+    names |= dict(re.findall(r'\b(N\d+)\["(\w+)', mermaid))
+    drawn = re.findall(r"^\s*(\w+)\S*?(?:\[.*?\])? -->(?:\|.*?\|)? (\w+)", mermaid, re.MULTILINE)
+    assert sorted((names[a], names[b]) for a, b in drawn) == sorted(workflow_edges())
+
+
+def test_edge_labels_name_real_edges():
+    assert set(EDGE_LABELS) <= set(workflow_edges())
+
+
+def test_path_highlights_only_the_edges_taken():
+    visited = ["mask_and_triage", "ops_worker", "policy_reviewer", "ops_worker", "policy_reviewer", "finalize"]
+    lines = path_dot(visited).splitlines()
+    bold = {tuple(re.findall(r'"(\w+)"', line)[:2]) for line in lines if "penwidth=3" in line}
+    steps = path_steps(visited)
+    assert bold == set(zip(steps, steps[1:])) and bold <= set(workflow_edges())
+    assert any("(×2)" in line for line in lines if line.startswith('"ops_worker" -> "policy_reviewer"'))
+
+
+def test_paused_path_ends_at_the_approval_gate():
+    steps = path_steps(["mask_and_triage", "ops_worker", "policy_reviewer"], paused=True)
+    assert steps[-1] == "human_approval_gate"

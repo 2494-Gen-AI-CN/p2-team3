@@ -15,10 +15,10 @@ An AI-assisted business workflow built with **LangChain**, **LangGraph**, **Chro
 ```mermaid
 flowchart TD
     START([START]) --> N1["mask_and_triage<br/>PII mask + Intake Triage role + code guards"]
-    N1 -->|curriculum_qa| N2["curriculum_qa<br/>grounded RAG + citation check"]
+    N1 -->|curriculum_qa| N2["curriculum_qa<br/>grounded RAG (docs + daily notes) + citation check"]
     N1 -->|ops_request| N3["ops_worker<br/>Cohort Ops Coordinator role + read tools"]
     N1 -->|trainer_escalation| N7["escalate_to_trainer"]
-    N1 -->|"out_of_scope / missing id"| N8["fixed_reply"]
+    N1 -->|"out_of_scope / missing id or date"| N8["fixed_reply"]
     N1 -->|model error| N9["handle_failure"]
 
     N2 -->|error| N9
@@ -27,6 +27,7 @@ flowchart TD
 
     N4 -->|"rejected, retry_count ≤ 2"| N3
     N4 -->|"rejected, retry_count > 2"| N7
+    N4 -->|model error| N9
     N4 -->|"approved, nothing to execute"| N10
     N4 -->|"approved, eligible action"| N5["human_approval_gate<br/>LangGraph interrupt()"]
 
@@ -42,18 +43,20 @@ flowchart TD
     N10 --> END([END])
 ```
 
+On the Home page, click **Path:** under an answer to see this graph with that request's path highlighted.
+
 **Named outcomes:** `answered` · `completed` · `rejected` · `sent_to_person` · `refused` · `needs_info` · `failed_gracefully`.
 
 | Node | Its one job |
 | --- | --- |
 | `mask_and_triage` | Masks PII, asks the **Intake Triage** role for a route and ids, then applies the code's guards (integrity regex, id validation, memory fallback, missing-id check). |
-| `curriculum_qa` | Retrieves 4 chunks and answers with the R-03 `GroundedAnswer` chain; code drops any cited id that was never retrieved. |
+| `curriculum_qa` | Retrieves 4 chunks from our documents, plus 3 from the daily notes for lesson questions, and answers with the R-03 `GroundedAnswer` chain; code drops any cited id that was never retrieved. |
 | `ops_worker` | **Cohort Ops Coordinator**: reads the learner and checkpoint records with the read tools, retrieves policy chunks, drafts an `OpsDraft`. |
 | `policy_reviewer` | **Program Policy Reviewer**: a model checklist on the wording, plus `src/rules.py` re-checking every numeric clause from the raw records. |
 | `human_approval_gate` | Pauses with `interrupt()` and shows the trainer the exact action; only an explicit "approve" continues. |
 | `execute_simulated_action` | Runs the side-effect tool, which appends a `[SIMULATED]` line to `logs/simulated_actions.jsonl`. |
 | `escalate_to_trainer` | Hands the request to a person (simulated queue entry). |
-| `fixed_reply` | Fixed text for refusals and for missing ids; no model call. |
+| `fixed_reply` | Fixed text for refusals and for missing ids or dates; no model call. |
 | `handle_failure` | Turns a tool or model error into a readable message. |
 | `finalize` | Adds the reply to the conversation memory and writes the request's one log line. |
 
