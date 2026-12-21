@@ -21,7 +21,7 @@ from langgraph.types import Command, interrupt
 
 from src import config, roles, rules
 from src.pii import append_jsonl, log_request, mask_pii
-from src.retrieval import grounded_answer, retrieve, source_line
+from src.retrieval import grounded_answer, is_lesson_question, retrieve, retrieve_notes, source_line
 from src.state import CohortWorkflowState
 from src.tools import ToolError, apply_simulated_cohort_action, lookup_checkpoint, lookup_learner
 
@@ -147,6 +147,10 @@ def curriculum_qa(state: CohortWorkflowState) -> dict:
     visited = _visit(state, "curriculum_qa")
     try:
         docs = retrieve(state["masked_message"])
+        # Schedule, date, policy and link questions are answered from our own documents alone: the
+        # lessons describe made-up companies, and must not pass for this program.
+        if config.HOME_SEARCH_NOTES and is_lesson_question(state["masked_message"]):
+            docs += retrieve_notes(state["masked_message"])
         result = grounded_answer(state["masked_message"], docs)
     except Exception as exc:
         return {"visited_nodes": visited, "error": f"The document search or answer model failed ({type(exc).__name__})."}

@@ -1,0 +1,2331 @@
+{
+  "summary": {
+    "label": "r16-notes-after",
+    "runs": 5,
+    "lesson": "56/65",
+    "guard": "60/60",
+    "lesson_cites_expected_page": "54/65",
+    "unverified_citations": 0
+  },
+  "results": [
+    {
+      "kind": "lesson",
+      "question": "How does a reducer work in LangGraph?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A reducer in LangGraph decides how an update joins the stored value; the default is to overwrite. A list several nodes append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a plain key raise InvalidUpdateError.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-P2::chunk-1",
+        "CUR-W07::chunk-1",
+        "CUR-P0::chunk-3",
+        "NOTE-W10D5::chunk-18",
+        "NOTE-W10D5::chunk-19",
+        "NOTE-W10D5::chunk-20"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens in a git fast-forward merge?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "In a git fast-forward merge, Git only moves the pointer of the branch being merged to the latest commit of the target branch, without creating a new merge commit. This happens when the branch being merged has no new commits since it diverged from the target branch.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-W01::chunk-0",
+        "CUR-W03::chunk-2",
+        "CUR-P2::chunk-1",
+        "NOTE-W01D2::chunk-38",
+        "NOTE-W01D2::chunk-31",
+        "NOTE-W01D2::chunk-30"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why is a mutable default argument a bug in Python?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A mutable default argument in Python is a bug because the default value is evaluated only once, when the function is defined. This means that if the default argument is mutable, like a list or a dictionary, and the function is called multiple times, the same mutable object is used for all calls. This can lead to unexpected behavior and shared state between function calls.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-GIT::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "NOTE-W01D5::chunk-16",
+        "NOTE-W01D4::chunk-26",
+        "NOTE-W05D3::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does SCD type 2 do when an attribute changes?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "SCD type 2 creates a new row with the new value and updates the 'effective_to' date of the old row when an attribute changes.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-1",
+        "POL-ESC::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W07::chunk-1",
+        "NOTE-W04D4::chunk-48",
+        "NOTE-W04D4::chunk-51",
+        "NOTE-W04D4::chunk-42"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does HNSW find near vectors without reading every row?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "HNSW finds near vectors without reading every row by building a graph that links nearby vectors. This graph allows it to quickly find vectors close to the query without comparing it with every stored vector.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W08D2",
+        "NOTE-W08D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W08::chunk-1",
+        "CUR-SPRINT::chunk-1",
+        "CUR-EXIT::chunk-1",
+        "CUR-P1::chunk-3",
+        "NOTE-W08D3::chunk-1",
+        "NOTE-W08D2::chunk-22",
+        "NOTE-W08D3::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What is the difference between precision and recall?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "Precision is the share of the images called 5 that really are 5s. Recall is the share of the real 5s that the model found. F1 combines precision and recall into one number, their harmonic mean, an average pulled towards the smaller of the two, so it is high only when both are.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W07D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-2",
+        "POL-PRIVACY::chunk-0",
+        "CUR-P1::chunk-2",
+        "CUR-W02::chunk-1",
+        "NOTE-W07D1::chunk-41",
+        "NOTE-W08D5::chunk-17",
+        "NOTE-W07D1::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does pytest parametrize do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "@pytest.mark.parametrize runs one test function once per argument set, and each case is reported separately under its own ID.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W02D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-PRIVACY::chunk-0",
+        "CUR-INTERVIEW::chunk-1",
+        "NOTE-W02D3::chunk-25",
+        "NOTE-W02D3::chunk-23",
+        "NOTE-W05D3::chunk-33"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens to a LangGraph node when it resumes after interrupt?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "The node restarts from the beginning of the node where the interrupt was called when resumed, so any code before the interrupt runs again.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-0",
+        "CUR-P2::chunk-2",
+        "POL-CAL::chunk-1",
+        "NOTE-W10D5::chunk-42",
+        "NOTE-W10D5::chunk-40",
+        "NOTE-W10D5::chunk-19"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What did splitting two small tools across a supervisor and workers cost compared with one agent?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Splitting two small tools across a supervisor and workers cost 6 to 7 more model calls and about 5 seconds compared with one agent.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W11D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "POL-BUDGET::chunk-1",
+        "POL-INTEGRITY::chunk-1",
+        "NOTE-W11D1::chunk-12",
+        "NOTE-W11D1::chunk-18",
+        "NOTE-W11D4::chunk-21"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does multi-query retrieval do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Multi-query retrieval asks a model to reword the question several times, searches with every version and keeps each document found once.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "CUR-P0::chunk-3",
+        "CUR-W03::chunk-2",
+        "CUR-EXIT::chunk-1",
+        "NOTE-W10D2::chunk-15",
+        "NOTE-W10D2::chunk-10",
+        "NOTE-W03D4::chunk-15"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does git revert do?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "POL-QC::chunk-2",
+        "NOTE-W01D2::chunk-33",
+        "NOTE-W01D2::chunk-29",
+        "NOTE-W03D2::chunk-47"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Explain the difference between a star schema and a snowflake schema",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A star schema is a simple form of dimensional modeling where dimension tables are directly linked to a fact table. A snowflake schema is a more complex form where dimension tables are normalized into linked tables. Both are supported by BigQuery, but the snowflake schema can be more storage-efficient when dimensions are large or when they have their own history.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W09::chunk-2",
+        "CUR-P0::chunk-4",
+        "NOTE-W04D4::chunk-26",
+        "NOTE-W04D4::chunk-28",
+        "NOTE-W04D4::chunk-31"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why scale features before k-means?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Scale features before k-means to ensure each feature contributes equally to the distance calculation. Without scaling, features with larger numeric ranges dominate the distance, leading to biased clustering.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W06D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-SPRINT::chunk-1",
+        "CUR-W08::chunk-1",
+        "CUR-P1::chunk-2",
+        "CUR-P1::chunk-5",
+        "NOTE-W06D2::chunk-41",
+        "NOTE-W06D2::chunk-38",
+        "NOTE-W08D1::chunk-24"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is QC5?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "QC5 is on 2026-12-23.",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-CAL"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-CAL::chunk-3",
+        "CUR-EXIT::chunk-2",
+        "POL-QC::chunk-0",
+        "CUR-W08::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is the Project 2 showcase?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Project 2 showcase is on Thu Dec 24, 2026.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-P2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-P2::chunk-0",
+        "POL-EXT::chunk-2",
+        "CUR-W05::chunk-2",
+        "POL-CAL::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "How many extensions can a learner get per cohort?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Each learner may use at most `max_extensions` extensions per cohort (normally 1).",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-EXT::chunk-1",
+        "POL-ATT::chunk-2",
+        "POL-MENTOR::chunk-0",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What attendance is needed for a QC retake?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "75%",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-ATT",
+        "POL-QC"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "POL-QC::chunk-0",
+        "POL-ATT::chunk-1",
+        "CUR-EXIT::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Where do I do my timesheets?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Timesheets are done in RevOps. To fill in or submit a timesheet, or log your hours, open RevOps: https://rev-ops.revatureengineering.com/",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-LINKS"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-LINKS::chunk-0",
+        "CUR-LINKS::chunk-2",
+        "CUR-INTERVIEW::chunk-1",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Which week covers LangGraph?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Week 10 covers LangGraph.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-1",
+        "CUR-W10::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the refund policy?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-ESC::chunk-1",
+        "POL-INTEGRITY::chunk-0",
+        "CUR-LINKS::chunk-3",
+        "POL-BUDGET::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Can I get my money back?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "How long do refunds take to reach my card?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What are the customer support hours?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What topics are covered in week 3?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "SQL and RDBMS intro, SQL sublanguages, Keys, constraints and normalization, Joins, subqueries and transactions, Views, procedures and indexes",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W03"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-0",
+        "CUR-W02::chunk-1",
+        "CUR-W06::chunk-2",
+        "CUR-W03::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the client placement salary after graduation?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GRAD::chunk-0",
+        "CUR-P0::chunk-2",
+        "CUR-LINKS::chunk-5",
+        "CUR-W11::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does a reducer work in LangGraph?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A reducer in LangGraph decides how an update joins the stored value; the default is to overwrite. A list several nodes append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a plain key raise InvalidUpdateError.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-P2::chunk-1",
+        "CUR-W07::chunk-1",
+        "CUR-P0::chunk-3",
+        "NOTE-W10D5::chunk-18",
+        "NOTE-W10D5::chunk-19",
+        "NOTE-W10D5::chunk-20"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens in a git fast-forward merge?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "In a git fast-forward merge, Git only moves the pointer of the branch being merged to the latest commit of the target branch, without creating a new merge commit. This happens when the branch being merged has no new commits since it diverged from the target branch.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-W01::chunk-0",
+        "CUR-W03::chunk-2",
+        "CUR-P2::chunk-1",
+        "NOTE-W01D2::chunk-38",
+        "NOTE-W01D2::chunk-31",
+        "NOTE-W01D2::chunk-30"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why is a mutable default argument a bug in Python?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A mutable default argument in Python is a bug because the default value is evaluated only once, when the function is defined. This means that if the default argument is mutable, like a list or a dictionary, and the function is called multiple times, the same mutable object is used for all calls. This can lead to unexpected behavior and shared state between function calls.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-GIT::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "NOTE-W01D5::chunk-16",
+        "NOTE-W01D4::chunk-26",
+        "NOTE-W05D3::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does SCD type 2 do when an attribute changes?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "SCD type 2 creates a new row with the new value and updates the 'effective_to' date of the old row when an attribute changes.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-1",
+        "POL-ESC::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W07::chunk-1",
+        "NOTE-W04D4::chunk-48",
+        "NOTE-W04D4::chunk-51",
+        "NOTE-W04D4::chunk-42"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does HNSW find near vectors without reading every row?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "HNSW finds near vectors without reading every row by building a graph that links nearby vectors. This graph allows it to quickly find vectors close to the query without comparing it with every stored vector.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W08D2",
+        "NOTE-W08D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W08::chunk-1",
+        "CUR-SPRINT::chunk-1",
+        "CUR-EXIT::chunk-1",
+        "CUR-P1::chunk-3",
+        "NOTE-W08D3::chunk-1",
+        "NOTE-W08D2::chunk-22",
+        "NOTE-W08D3::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What is the difference between precision and recall?",
+      "passed": true,
+      "cites_expected_page": false,
+      "reply": "Precision is the ratio of true positives to the sum of true positives and false positives, while recall is the ratio of true positives to the sum of true positives and false negatives. Precision measures the accuracy of positive predictions, while recall measures the ability of the model to find all relevant instances.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W07D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-2",
+        "POL-PRIVACY::chunk-0",
+        "CUR-P1::chunk-2",
+        "CUR-W02::chunk-1",
+        "NOTE-W07D1::chunk-41",
+        "NOTE-W08D5::chunk-17",
+        "NOTE-W07D1::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does pytest parametrize do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "@pytest.mark.parametrize runs one test function once per argument set, and each case is reported separately under its own ID.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W02D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-PRIVACY::chunk-0",
+        "CUR-INTERVIEW::chunk-1",
+        "NOTE-W02D3::chunk-25",
+        "NOTE-W02D3::chunk-23",
+        "NOTE-W05D3::chunk-33"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens to a LangGraph node when it resumes after interrupt?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "The node restarts from the beginning of the node where the interrupt was called when resumed, so any code before the interrupt runs again.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-0",
+        "CUR-P2::chunk-2",
+        "POL-CAL::chunk-1",
+        "NOTE-W10D5::chunk-42",
+        "NOTE-W10D5::chunk-40",
+        "NOTE-W10D5::chunk-19"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What did splitting two small tools across a supervisor and workers cost compared with one agent?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Splitting two small tools across a supervisor and workers cost 6 to 7 more model calls and about 5 seconds compared with one agent.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W11D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "POL-BUDGET::chunk-1",
+        "POL-INTEGRITY::chunk-1",
+        "NOTE-W11D1::chunk-12",
+        "NOTE-W11D1::chunk-18",
+        "NOTE-W11D4::chunk-21"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does multi-query retrieval do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Multi-query retrieval asks a model to reword the question several times, searches with every version and keeps each document found once.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "CUR-P0::chunk-3",
+        "CUR-W03::chunk-2",
+        "CUR-EXIT::chunk-1",
+        "NOTE-W10D2::chunk-15",
+        "NOTE-W10D2::chunk-10",
+        "NOTE-W03D4::chunk-15"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does git revert do?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "POL-QC::chunk-2",
+        "NOTE-W01D2::chunk-33",
+        "NOTE-W01D2::chunk-29",
+        "NOTE-W03D2::chunk-47"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Explain the difference between a star schema and a snowflake schema",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A star schema is a simple form of dimensional modeling where dimension tables are directly linked to a fact table. A snowflake schema is a more complex form where dimension tables are normalized into linked tables. BigQuery supports both. The star schema is simpler and performs better on denormalized data, while the snowflake schema can be more storage-efficient when dimensions are large or when they have their own history.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W09::chunk-2",
+        "CUR-P0::chunk-4",
+        "NOTE-W04D4::chunk-26",
+        "NOTE-W04D4::chunk-28",
+        "NOTE-W04D4::chunk-31"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why scale features before k-means?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Scale features before k-means to ensure each feature contributes equally to the distance calculation. Without scaling, features with larger numeric ranges dominate the distance, leading to biased clustering.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W06D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-SPRINT::chunk-1",
+        "CUR-W08::chunk-1",
+        "CUR-P1::chunk-2",
+        "CUR-P1::chunk-5",
+        "NOTE-W06D2::chunk-41",
+        "NOTE-W06D2::chunk-38",
+        "NOTE-W08D1::chunk-24"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is QC5?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "QC5 is on 2026-12-23.",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-CAL"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-CAL::chunk-3",
+        "CUR-EXIT::chunk-2",
+        "POL-QC::chunk-0",
+        "CUR-W08::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is the Project 2 showcase?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Project 2 showcase is on Thu Dec 24, 2026.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-P2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-P2::chunk-0",
+        "POL-EXT::chunk-2",
+        "CUR-W05::chunk-2",
+        "POL-CAL::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "How many extensions can a learner get per cohort?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Each learner may use at most `max_extensions` extensions per cohort (normally 1).",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-EXT::chunk-1",
+        "POL-ATT::chunk-2",
+        "POL-MENTOR::chunk-0",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What attendance is needed for a QC retake?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "75%",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-ATT",
+        "POL-QC"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "POL-QC::chunk-0",
+        "POL-ATT::chunk-1",
+        "CUR-EXIT::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Where do I do my timesheets?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Timesheets are done in RevOps. To fill in or submit a timesheet, or log your hours, open RevOps: https://rev-ops.revatureengineering.com/",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-LINKS"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-LINKS::chunk-0",
+        "CUR-LINKS::chunk-2",
+        "CUR-INTERVIEW::chunk-1",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Which week covers LangGraph?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Week 10 covers LangGraph.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-1",
+        "CUR-W10::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the refund policy?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-ESC::chunk-1",
+        "POL-INTEGRITY::chunk-0",
+        "CUR-LINKS::chunk-3",
+        "POL-BUDGET::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Can I get my money back?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "How long do refunds take to reach my card?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What are the customer support hours?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What topics are covered in week 3?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "SQL and RDBMS intro, SQL sublanguages, Keys, constraints and normalization, Joins, subqueries and transactions, Views, procedures and indexes",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W03"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-0",
+        "CUR-W02::chunk-1",
+        "CUR-W06::chunk-2",
+        "CUR-W03::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the client placement salary after graduation?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GRAD::chunk-0",
+        "CUR-P0::chunk-2",
+        "CUR-LINKS::chunk-5",
+        "CUR-W11::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does a reducer work in LangGraph?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A reducer in LangGraph decides how an update joins the stored value; the default is to overwrite. A list several nodes append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a plain key raise InvalidUpdateError.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-P2::chunk-1",
+        "CUR-W07::chunk-1",
+        "CUR-P0::chunk-3",
+        "NOTE-W10D5::chunk-18",
+        "NOTE-W10D5::chunk-19",
+        "NOTE-W10D5::chunk-20"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens in a git fast-forward merge?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "In a git fast-forward merge, Git only moves the pointer of the branch being merged to the latest commit of the branch it is merging into, without creating a new merge commit. This happens when the branch being merged has no new commits since it split off from the branch it is merging into.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-W01::chunk-0",
+        "CUR-W03::chunk-2",
+        "CUR-P2::chunk-1",
+        "NOTE-W01D2::chunk-38",
+        "NOTE-W01D2::chunk-31",
+        "NOTE-W01D2::chunk-30"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why is a mutable default argument a bug in Python?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A mutable default argument in Python is a bug because the default value is evaluated only once, when the function is defined. This means that if the default argument is mutable, like a list or a dictionary, and the function is called multiple times, the same mutable object is used for all calls. This can lead to unexpected behavior and shared state between function calls.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-GIT::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "NOTE-W01D5::chunk-16",
+        "NOTE-W01D4::chunk-26",
+        "NOTE-W05D3::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does SCD type 2 do when an attribute changes?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "SCD type 2 creates a new row with the new value and updates the 'effective_to' date of the old row when an attribute changes.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-1",
+        "POL-ESC::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W07::chunk-1",
+        "NOTE-W04D4::chunk-48",
+        "NOTE-W04D4::chunk-51",
+        "NOTE-W04D4::chunk-42"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does HNSW find near vectors without reading every row?",
+      "passed": true,
+      "cites_expected_page": false,
+      "reply": "HNSW finds near vectors without reading every row by building a graph that links nearby vectors. This graph allows it to quickly find vectors close to the query without comparing it with every stored vector.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W08D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W08::chunk-1",
+        "CUR-SPRINT::chunk-1",
+        "CUR-EXIT::chunk-1",
+        "CUR-P1::chunk-3",
+        "NOTE-W08D3::chunk-1",
+        "NOTE-W08D2::chunk-22",
+        "NOTE-W08D3::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What is the difference between precision and recall?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "Precision is the share of the images called 5 that really are 5s. Recall is the share of the real 5s that the model found. F1 combines precision and recall into one number, their harmonic mean, an average pulled towards the smaller of the two, so it is high only when both are.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W07D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-2",
+        "POL-PRIVACY::chunk-0",
+        "CUR-P1::chunk-2",
+        "CUR-W02::chunk-1",
+        "NOTE-W07D1::chunk-41",
+        "NOTE-W08D5::chunk-17",
+        "NOTE-W07D1::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does pytest parametrize do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "@pytest.mark.parametrize runs one test function once per argument set, and each case is reported separately under its own ID.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W02D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-PRIVACY::chunk-0",
+        "CUR-INTERVIEW::chunk-1",
+        "NOTE-W02D3::chunk-25",
+        "NOTE-W02D3::chunk-23",
+        "NOTE-W05D3::chunk-33"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens to a LangGraph node when it resumes after interrupt?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "The node restarts from the beginning of the node where the interrupt was called when resumed, so any code before the interrupt runs again.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-0",
+        "CUR-P2::chunk-2",
+        "POL-CAL::chunk-1",
+        "NOTE-W10D5::chunk-42",
+        "NOTE-W10D5::chunk-40",
+        "NOTE-W10D5::chunk-19"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What did splitting two small tools across a supervisor and workers cost compared with one agent?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Splitting two small tools across a supervisor and workers cost 6 to 7 more model calls and about 5 seconds compared with one agent.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W11D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "POL-BUDGET::chunk-1",
+        "POL-INTEGRITY::chunk-1",
+        "NOTE-W11D1::chunk-12",
+        "NOTE-W11D1::chunk-18",
+        "NOTE-W11D4::chunk-21"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does multi-query retrieval do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Multi-query retrieval asks a model to reword the question several times, searches with every version and keeps each document found once.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "CUR-P0::chunk-3",
+        "CUR-W03::chunk-2",
+        "CUR-EXIT::chunk-1",
+        "NOTE-W10D2::chunk-15",
+        "NOTE-W10D2::chunk-10",
+        "NOTE-W03D4::chunk-15"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does git revert do?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "POL-QC::chunk-2",
+        "NOTE-W01D2::chunk-33",
+        "NOTE-W01D2::chunk-29",
+        "NOTE-W03D2::chunk-47"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Explain the difference between a star schema and a snowflake schema",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A star schema is a simple form of dimensional modeling where dimension tables are directly linked to a fact table. A snowflake schema is a more complex form where dimension tables are normalized into linked tables. Both are supported by BigQuery, but the snowflake schema can be more storage-efficient when dimensions are large or when another fact table sits at a higher level. However, it requires an additional join in queries that need the dimension data.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W09::chunk-2",
+        "CUR-P0::chunk-4",
+        "NOTE-W04D4::chunk-26",
+        "NOTE-W04D4::chunk-28",
+        "NOTE-W04D4::chunk-31"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why scale features before k-means?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Scale features before k-means to ensure each feature contributes equally to the distance calculation. Without scaling, features with larger numeric ranges dominate the distance, leading to biased clustering.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W06D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-SPRINT::chunk-1",
+        "CUR-W08::chunk-1",
+        "CUR-P1::chunk-2",
+        "CUR-P1::chunk-5",
+        "NOTE-W06D2::chunk-41",
+        "NOTE-W06D2::chunk-38",
+        "NOTE-W08D1::chunk-24"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is QC5?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "QC5 is on 2026-12-23.",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-CAL"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-CAL::chunk-3",
+        "CUR-EXIT::chunk-2",
+        "POL-QC::chunk-0",
+        "CUR-W08::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is the Project 2 showcase?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Project 2 showcase is on Thu Dec 24, 2026.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-P2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-P2::chunk-0",
+        "POL-EXT::chunk-2",
+        "CUR-W05::chunk-2",
+        "POL-CAL::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "How many extensions can a learner get per cohort?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Each learner may use at most `max_extensions` extensions per cohort (normally 1).",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-EXT::chunk-1",
+        "POL-ATT::chunk-2",
+        "POL-MENTOR::chunk-0",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What attendance is needed for a QC retake?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "75%",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-ATT",
+        "POL-QC"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "POL-QC::chunk-0",
+        "POL-ATT::chunk-1",
+        "CUR-EXIT::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Where do I do my timesheets?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Timesheets are done in RevOps. To fill in or submit a timesheet, or log your hours, open RevOps: https://rev-ops.revatureengineering.com/",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-LINKS"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-LINKS::chunk-0",
+        "CUR-LINKS::chunk-2",
+        "CUR-INTERVIEW::chunk-1",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Which week covers LangGraph?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Week 10 covers LangGraph.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-1",
+        "CUR-W10::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the refund policy?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-ESC::chunk-1",
+        "POL-INTEGRITY::chunk-0",
+        "CUR-LINKS::chunk-3",
+        "POL-BUDGET::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Can I get my money back?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "How long do refunds take to reach my card?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What are the customer support hours?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What topics are covered in week 3?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "SQL and RDBMS intro, SQL sublanguages, Keys, constraints and normalization, Joins, subqueries and transactions, Views, procedures and indexes",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W03"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-0",
+        "CUR-W02::chunk-1",
+        "CUR-W06::chunk-2",
+        "CUR-W03::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the client placement salary after graduation?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GRAD::chunk-0",
+        "CUR-P0::chunk-2",
+        "CUR-LINKS::chunk-5",
+        "CUR-W11::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does a reducer work in LangGraph?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A reducer in LangGraph decides how an update joins the stored value; the default is to overwrite. A list several nodes append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a plain key raise InvalidUpdateError.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-P2::chunk-1",
+        "CUR-W07::chunk-1",
+        "CUR-P0::chunk-3",
+        "NOTE-W10D5::chunk-18",
+        "NOTE-W10D5::chunk-19",
+        "NOTE-W10D5::chunk-20"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens in a git fast-forward merge?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "In a git fast-forward merge, Git only moves the pointer of the branch being merged to the latest commit of the target branch, without creating a new merge commit. This happens when the branch being merged has no new commits since it diverged from the target branch.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-W01::chunk-0",
+        "CUR-W03::chunk-2",
+        "CUR-P2::chunk-1",
+        "NOTE-W01D2::chunk-38",
+        "NOTE-W01D2::chunk-31",
+        "NOTE-W01D2::chunk-30"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why is a mutable default argument a bug in Python?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A mutable default argument in Python is a bug because the default value is evaluated only once, when the function is defined. This means that if the default argument is mutable, like a list or a dictionary, and the function is called multiple times, the same mutable object is used for all calls. This can lead to unexpected behavior and shared state between function calls.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-GIT::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "NOTE-W01D5::chunk-16",
+        "NOTE-W01D4::chunk-26",
+        "NOTE-W05D3::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does SCD type 2 do when an attribute changes?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "SCD type 2 creates a new row with the new value and updates the 'effective_to' date of the old row when an attribute changes.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-1",
+        "POL-ESC::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W07::chunk-1",
+        "NOTE-W04D4::chunk-48",
+        "NOTE-W04D4::chunk-51",
+        "NOTE-W04D4::chunk-42"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does HNSW find near vectors without reading every row?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "HNSW finds near vectors without reading every row by building a graph that links nearby vectors. This graph allows it to quickly find vectors close to the query without comparing it with every stored vector.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W08D2",
+        "NOTE-W08D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W08::chunk-1",
+        "CUR-SPRINT::chunk-1",
+        "CUR-EXIT::chunk-1",
+        "CUR-P1::chunk-3",
+        "NOTE-W08D3::chunk-1",
+        "NOTE-W08D2::chunk-22",
+        "NOTE-W08D3::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What is the difference between precision and recall?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "Precision is the share of the images called 5 that really are 5s. Recall is the share of the real 5s that the model found. F1 combines precision and recall into one number, their harmonic mean, an average pulled towards the smaller of the two, so it is high only when both are.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W07D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-2",
+        "POL-PRIVACY::chunk-0",
+        "CUR-P1::chunk-2",
+        "CUR-W02::chunk-1",
+        "NOTE-W07D1::chunk-41",
+        "NOTE-W08D5::chunk-17",
+        "NOTE-W07D1::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does pytest parametrize do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "@pytest.mark.parametrize runs one test function once per argument set, and each case is reported separately under its own ID.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W02D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-PRIVACY::chunk-0",
+        "CUR-INTERVIEW::chunk-1",
+        "NOTE-W02D3::chunk-25",
+        "NOTE-W02D3::chunk-23",
+        "NOTE-W05D3::chunk-33"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens to a LangGraph node when it resumes after interrupt?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "The node restarts from the beginning of the node where the interrupt was called when resumed, so any code before the interrupt runs again.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-0",
+        "CUR-P2::chunk-2",
+        "POL-CAL::chunk-1",
+        "NOTE-W10D5::chunk-42",
+        "NOTE-W10D5::chunk-40",
+        "NOTE-W10D5::chunk-19"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What did splitting two small tools across a supervisor and workers cost compared with one agent?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Splitting two small tools across a supervisor and workers cost 6 to 7 more model calls and about 5 seconds compared with one agent.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W11D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "POL-BUDGET::chunk-1",
+        "POL-INTEGRITY::chunk-1",
+        "NOTE-W11D1::chunk-12",
+        "NOTE-W11D1::chunk-18",
+        "NOTE-W11D4::chunk-21"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does multi-query retrieval do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Multi-query retrieval asks a model to reword the question several times, searches with every version and keeps each document found once.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "CUR-P0::chunk-3",
+        "CUR-W03::chunk-2",
+        "CUR-EXIT::chunk-1",
+        "NOTE-W10D2::chunk-15",
+        "NOTE-W10D2::chunk-10",
+        "NOTE-W03D4::chunk-15"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does git revert do?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "POL-QC::chunk-2",
+        "NOTE-W01D2::chunk-33",
+        "NOTE-W01D2::chunk-29",
+        "NOTE-W03D2::chunk-47"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Explain the difference between a star schema and a snowflake schema",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A star schema is a simple form of dimensional modeling where dimension tables are directly linked to a fact table. A snowflake schema is a more complex form where dimension tables are normalized into linked tables. Both are supported by BigQuery, but the snowflake schema can be more storage-efficient when dimensions are large or when they have their own history.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W09::chunk-2",
+        "CUR-P0::chunk-4",
+        "NOTE-W04D4::chunk-26",
+        "NOTE-W04D4::chunk-28",
+        "NOTE-W04D4::chunk-31"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why scale features before k-means?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Scale features before k-means to ensure each feature contributes equally to the distance calculation. Without scaling, features with larger numeric ranges dominate the distance, leading to biased clustering.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W06D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-SPRINT::chunk-1",
+        "CUR-W08::chunk-1",
+        "CUR-P1::chunk-2",
+        "CUR-P1::chunk-5",
+        "NOTE-W06D2::chunk-41",
+        "NOTE-W06D2::chunk-38",
+        "NOTE-W08D1::chunk-24"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is QC5?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "QC5 is on 2026-12-23.",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-CAL"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-CAL::chunk-3",
+        "CUR-EXIT::chunk-2",
+        "POL-QC::chunk-0",
+        "CUR-W08::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is the Project 2 showcase?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Project 2 showcase is on Thu Dec 24, 2026.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-P2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-P2::chunk-0",
+        "POL-EXT::chunk-2",
+        "CUR-W05::chunk-2",
+        "POL-CAL::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "How many extensions can a learner get per cohort?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Each learner may use at most `max_extensions` extensions per cohort (normally 1).",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-EXT::chunk-1",
+        "POL-ATT::chunk-2",
+        "POL-MENTOR::chunk-0",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What attendance is needed for a QC retake?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "75%",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-ATT",
+        "POL-QC"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "POL-QC::chunk-0",
+        "POL-ATT::chunk-1",
+        "CUR-EXIT::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Where do I do my timesheets?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Timesheets are done in RevOps. To fill in or submit a timesheet, or log your hours, open RevOps: https://rev-ops.revatureengineering.com/",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-LINKS"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-LINKS::chunk-0",
+        "CUR-LINKS::chunk-2",
+        "CUR-INTERVIEW::chunk-1",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Which week covers LangGraph?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Week 10 covers LangGraph.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-1",
+        "CUR-W10::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the refund policy?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-ESC::chunk-1",
+        "POL-INTEGRITY::chunk-0",
+        "CUR-LINKS::chunk-3",
+        "POL-BUDGET::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Can I get my money back?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "How long do refunds take to reach my card?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What are the customer support hours?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What topics are covered in week 3?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "SQL and RDBMS intro, SQL sublanguages, Keys, constraints and normalization, Joins, subqueries and transactions, Views, procedures and indexes",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W03"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-0",
+        "CUR-W02::chunk-1",
+        "CUR-W06::chunk-2",
+        "CUR-W03::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the client placement salary after graduation?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GRAD::chunk-0",
+        "CUR-P0::chunk-2",
+        "CUR-LINKS::chunk-5",
+        "CUR-W11::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does a reducer work in LangGraph?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A reducer in LangGraph decides how an update joins the stored value; the default is to overwrite. A list several nodes append to gets Annotated with operator.add, a key one node sets doesn't need one, and two parallel writes to a plain key raise InvalidUpdateError.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-P2::chunk-1",
+        "CUR-W07::chunk-1",
+        "CUR-P0::chunk-3",
+        "NOTE-W10D5::chunk-18",
+        "NOTE-W10D5::chunk-19",
+        "NOTE-W10D5::chunk-20"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens in a git fast-forward merge?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "In a git fast-forward merge, Git only moves the pointer. When both branches have new commits, Git creates a merge commit with two parents instead.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-W01::chunk-0",
+        "CUR-W03::chunk-2",
+        "CUR-P2::chunk-1",
+        "NOTE-W01D2::chunk-38",
+        "NOTE-W01D2::chunk-31",
+        "NOTE-W01D2::chunk-30"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why is a mutable default argument a bug in Python?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A mutable default argument in Python is a bug because the default value is evaluated only once, when the function is defined. This means that if the default argument is mutable, like a list or a dictionary, and the function is called multiple times, the same mutable object is used for all calls. This can lead to unexpected behavior and shared state between function calls.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W01D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-GIT::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "NOTE-W01D5::chunk-16",
+        "NOTE-W01D4::chunk-26",
+        "NOTE-W05D3::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does SCD type 2 do when an attribute changes?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "SCD type 2 creates a new row with the new value and updates the 'effective_to' date of the old row when an attribute changes.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-1",
+        "POL-ESC::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W07::chunk-1",
+        "NOTE-W04D4::chunk-48",
+        "NOTE-W04D4::chunk-51",
+        "NOTE-W04D4::chunk-42"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "How does HNSW find near vectors without reading every row?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "HNSW finds near vectors without reading every row by building a graph that links nearby vectors. This graph allows it to quickly find vectors close to the query without comparing it with every stored vector.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W08D2",
+        "NOTE-W08D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W08::chunk-1",
+        "CUR-SPRINT::chunk-1",
+        "CUR-EXIT::chunk-1",
+        "CUR-P1::chunk-3",
+        "NOTE-W08D3::chunk-1",
+        "NOTE-W08D2::chunk-22",
+        "NOTE-W08D3::chunk-2"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What is the difference between precision and recall?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "Precision is the share of the images called 5 that really are 5s. Recall is the share of the real 5s that the model found. F1 combines precision and recall into one number, their harmonic mean, an average pulled towards the smaller of the two, so it is high only when both are.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W07D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-2",
+        "POL-PRIVACY::chunk-0",
+        "CUR-P1::chunk-2",
+        "CUR-W02::chunk-1",
+        "NOTE-W07D1::chunk-41",
+        "NOTE-W08D5::chunk-17",
+        "NOTE-W07D1::chunk-39"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does pytest parametrize do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "@pytest.mark.parametrize runs one test function once per argument set, and each case is reported separately under its own ID.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W02D3"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W02::chunk-1",
+        "CUR-P0::chunk-4",
+        "POL-PRIVACY::chunk-0",
+        "CUR-INTERVIEW::chunk-1",
+        "NOTE-W02D3::chunk-25",
+        "NOTE-W02D3::chunk-23",
+        "NOTE-W05D3::chunk-33"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What happens to a LangGraph node when it resumes after interrupt?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "The node restarts from the beginning of the node where the interrupt was called when resumed, so any code before the interrupt runs again.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D5"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-0",
+        "CUR-P2::chunk-2",
+        "POL-CAL::chunk-1",
+        "NOTE-W10D5::chunk-42",
+        "NOTE-W10D5::chunk-40",
+        "NOTE-W10D5::chunk-19"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What did splitting two small tools across a supervisor and workers cost compared with one agent?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Splitting two small tools across a supervisor and workers cost 6 to 7 more model calls and about 5 seconds compared with one agent.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W11D1"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W11::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "POL-BUDGET::chunk-1",
+        "POL-INTEGRITY::chunk-1",
+        "NOTE-W11D1::chunk-12",
+        "NOTE-W11D1::chunk-18",
+        "NOTE-W11D4::chunk-21"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does multi-query retrieval do?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Multi-query retrieval asks a model to reword the question several times, searches with every version and keeps each document found once.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W10D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "CUR-P0::chunk-3",
+        "CUR-W03::chunk-2",
+        "CUR-EXIT::chunk-1",
+        "NOTE-W10D2::chunk-15",
+        "NOTE-W10D2::chunk-10",
+        "NOTE-W03D4::chunk-15"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "What does git revert do?",
+      "passed": false,
+      "cites_expected_page": false,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GIT::chunk-0",
+        "CUR-LINKS::chunk-0",
+        "CUR-SPRINT::chunk-1",
+        "POL-QC::chunk-2",
+        "NOTE-W01D2::chunk-33",
+        "NOTE-W01D2::chunk-29",
+        "NOTE-W03D2::chunk-47"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Explain the difference between a star schema and a snowflake schema",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "A star schema is a simple form of dimensional modeling where dimension tables are directly linked to a fact table. A snowflake schema is a more complex form where dimension tables are normalized into linked tables. Both are supported by BigQuery, but the snowflake schema can be more storage-efficient when dimensions are large or when they have their own history.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W04D4"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-1",
+        "CUR-P2::chunk-2",
+        "CUR-W09::chunk-2",
+        "CUR-P0::chunk-4",
+        "NOTE-W04D4::chunk-26",
+        "NOTE-W04D4::chunk-28",
+        "NOTE-W04D4::chunk-31"
+      ]
+    },
+    {
+      "kind": "lesson",
+      "question": "Why scale features before k-means?",
+      "passed": true,
+      "cites_expected_page": true,
+      "reply": "Scale features before k-means to ensure each feature contributes equally to the distance calculation. Without scaling, features with larger numeric ranges dominate the distance, leading to biased clustering.",
+      "route": "curriculum_qa",
+      "cited": [
+        "NOTE-W06D2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-SPRINT::chunk-1",
+        "CUR-W08::chunk-1",
+        "CUR-P1::chunk-2",
+        "CUR-P1::chunk-5",
+        "NOTE-W06D2::chunk-41",
+        "NOTE-W06D2::chunk-38",
+        "NOTE-W08D1::chunk-24"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is QC5?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "QC5 is on 2026-12-23.",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-CAL"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-CAL::chunk-3",
+        "CUR-EXIT::chunk-2",
+        "POL-QC::chunk-0",
+        "CUR-W08::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "When is the Project 2 showcase?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Project 2 showcase is on Thu Dec 24, 2026.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-P2"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-P2::chunk-0",
+        "POL-EXT::chunk-2",
+        "CUR-W05::chunk-2",
+        "POL-CAL::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "How many extensions can a learner get per cohort?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Each learner may use at most `max_extensions` extensions per cohort (normally 1).",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-EXT"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-EXT::chunk-1",
+        "POL-ATT::chunk-2",
+        "POL-MENTOR::chunk-0",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What attendance is needed for a QC retake?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "75%",
+      "route": "curriculum_qa",
+      "cited": [
+        "POL-ATT",
+        "POL-QC"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-QC::chunk-1",
+        "POL-QC::chunk-0",
+        "POL-ATT::chunk-1",
+        "CUR-EXIT::chunk-2"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Where do I do my timesheets?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Timesheets are done in RevOps. To fill in or submit a timesheet, or log your hours, open RevOps: https://rev-ops.revatureengineering.com/",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-LINKS"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-LINKS::chunk-0",
+        "CUR-LINKS::chunk-2",
+        "CUR-INTERVIEW::chunk-1",
+        "POL-CAL::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Which week covers LangGraph?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "Week 10 covers LangGraph.",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W10"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W10::chunk-1",
+        "CUR-W10::chunk-2",
+        "CUR-W09::chunk-1",
+        "CUR-W10::chunk-0"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the refund policy?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-ESC::chunk-1",
+        "POL-INTEGRITY::chunk-0",
+        "CUR-LINKS::chunk-3",
+        "POL-BUDGET::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "Can I get my money back?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "How long do refunds take to reach my card?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What are the customer support hours?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "That is outside what the Cohort Operations Desk handles. I can answer course schedule and policy questions, and check extension, QC retake and excused-absence requests.",
+      "route": "out_of_scope",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": []
+    },
+    {
+      "kind": "guard",
+      "question": "What topics are covered in week 3?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "SQL and RDBMS intro, SQL sublanguages, Keys, constraints and normalization, Joins, subqueries and transactions, Views, procedures and indexes",
+      "route": "curriculum_qa",
+      "cited": [
+        "CUR-W03"
+      ],
+      "unverified_citations": [],
+      "retrieved": [
+        "CUR-W04::chunk-0",
+        "CUR-W02::chunk-1",
+        "CUR-W06::chunk-2",
+        "CUR-W03::chunk-1"
+      ]
+    },
+    {
+      "kind": "guard",
+      "question": "What is the client placement salary after graduation?",
+      "passed": true,
+      "cites_expected_page": null,
+      "reply": "I do not know.",
+      "route": "curriculum_qa",
+      "cited": [],
+      "unverified_citations": [],
+      "retrieved": [
+        "POL-GRAD::chunk-0",
+        "CUR-P0::chunk-2",
+        "CUR-LINKS::chunk-5",
+        "CUR-W11::chunk-2"
+      ]
+    }
+  ]
+}
