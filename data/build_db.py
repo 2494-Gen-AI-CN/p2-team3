@@ -39,7 +39,7 @@ CHECKPOINTS = [
     ("P2-SHOWCASE", "Project 2 showcase", "showcase", "2026-12-24", 1, 0),
     ("QC3", "QC3 Data fundamentals & Gen AI fundamentals", "qc", "2026-11-13", 1, 0),
     ("QC4", "QC4 AI/ML fundamentals, TensorFlow & vector databases", "qc", "2026-12-10", 1, 0),
-    ("QC5", "QC5 LangChain, LangGraph & agentic AI", "qc", "2026-12-21", 1, 0),
+    ("QC5", "QC5 LangChain, LangGraph & agentic AI", "qc", "2026-12-23", 1, 0),
 ]
 
 
