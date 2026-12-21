@@ -204,35 +204,6 @@ Expected values were written in [scenarios.md](./scenarios.md) before running. T
 - The records and policies are small and synthetic, and they have not been checked for real HR, privacy or accessibility compliance.
 - Grounded answers can be correct but incomplete (scenario 1 lists Week 10's Mon–Thu topics and skips Friday's LangGraph day). There is no answer-quality evaluation beyond citations.
 
-## Repository Layout
-
-```text
-app.py                    Streamlit entry point: Home and Notes in the top right (R-13)
-views/home.py             Home: the Cohort Operations Desk
-views/notes.py            Notes: the course notes, with questions about highlighted text
-notes/                    the notes frame (index.html) and the mirrored site (site/)
-assets/loading.svg        animated logo shown while a request runs
-src/config.py             model ids, paths, limits, policy numbers
-src/ingest.py             R-01 idempotent ingest
-src/retrieval.py          R-02 retriever, R-03 grounded answer + citation check
-src/state.py              R-04 typed state and role schemas
-src/roles.py              R-07 the three roles' prompts
-src/tools.py              R-08 read tools + simulated write tool, R-11 ToolError
-src/rules.py              R-09 code clause checks used by the reviewer
-src/graph.py              R-05/06/09/10/11/12 nodes, edges, interrupt, checkpointer
-src/notes.py              answers a question about a highlight: its page first, then the other notes
-src/notes_chunks.py       splits the daily notes for the course_notes collection
-src/eval_notes.py         lesson and guard questions, before and after the notes were added
-src/notes_frame.py        declares the notes frame as a Streamlit component
-src/loader.py             the loading animation
-src/pii.py                R-14 masking + JSONL log
-src/scenarios.py          R-15 scenario definitions
-src/run_scenarios.py      R-15/R-16 runner, cost tracking
-tests/test_guards.py      41 offline tests
-data/docs/, data/cohort.db, data/build_db.py, data/fetch_notes.py
-scenarios.md, sample_run_output.md, sample_log.jsonl, results/
-```
-
 ## Team Members
 
 Tristan Nguyen, Shashwat Sharma
